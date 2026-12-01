@@ -7,6 +7,7 @@ using MeetingAssistant.App.Startup;
 using MeetingAssistant.Core.Abstractions;
 using MeetingAssistant.Core.Models;
 using MeetingAssistant.Core.Services;
+using Microsoft.UI.Dispatching;
 
 namespace MeetingAssistant.App.ViewModels;
 
@@ -31,9 +32,12 @@ public sealed partial class SessionListItem : ObservableObject
         [SessionSource.Harness] = "Harness"
     };
 
+    private long _reportCount;
+
     public SessionListItem(ApiSession session)
     {
         Session = session;
+        _reportCount = session.ReportCount;
         StartedAtLocal = session.StartedAt.ToLocalTime();
         Cost = new CostAmount(session.TranscriptCostMicroUsd, session.HasTranscript && session.TranscriptCostMicroUsd is null ? 1 : 0)
             + new CostAmount(session.ReportsCostMicroUsd, session.ReportsCostUnknown);
@@ -60,6 +64,14 @@ public sealed partial class SessionListItem : ObservableObject
     [NotifyPropertyChangedFor(nameof(HasSnippet))]
     private string? snippet;
 
+    /// <summary>Llegó un reporte nuevo con la sesión abierta: la fila lo cuenta sin recargar la lista.</summary>
+    public void SetReportCount(long count)
+    {
+        if (count == _reportCount) return;
+        _reportCount = count;
+        OnPropertyChanged(nameof(Subtitle));
+    }
+
     public bool HasSnippet => !string.IsNullOrWhiteSpace(Snippet);
 
     public string Title => StartedAtLocal.ToString("dddd, d MMMM, HH:mm", DisplayCulture);
@@ -73,7 +85,7 @@ public sealed partial class SessionListItem : ObservableObject
             if (Session.DurationSeconds is { } seconds) parts.Add($"{seconds / 60:F0} min");
             parts.Add(!HasTranscript
                 ? "no transcript"
-                : Session.ReportCount switch { 0 => "no reports", 1 => "1 report", _ => $"{Session.ReportCount} reports" });
+                : _reportCount switch { 0 => "no reports", 1 => "1 report", _ => $"{_reportCount} reports" });
             if (!Cost.IsNothing) parts.Add(Cost.Text());
             if (HasArchivedAudio) parts.Add($"audio until {Session.AudioExpiresAt!.Value.ToLocalTime().ToString("d", DisplayCulture)}");
             return string.Join(" · ", parts);
@@ -85,11 +97,14 @@ public sealed partial class SessionListItem : ObservableObject
 }
 
 /// <summary>Un reporte de la sesión abierta, listo para mostrar.</summary>
-public sealed class ReportListItem(ApiReport report)
+/// <param name="promptName">El nombre del prompt en el catálogo; su id si el catálogo no lo tiene.</param>
+public sealed class ReportListItem(ApiReport report, string promptName)
 {
     public ApiReport Report { get; } = report;
 
-    public string Title => Report.PromptVersion is null ? Report.PromptId : $"{Report.PromptId} @{Report.PromptVersion}";
+    public string Title =>
+        $"{promptName}{(Report.PromptVersion is null ? string.Empty : $" @{Report.PromptVersion}")} · " +
+        Report.CreatedAt.ToLocalTime().ToString("MMM d, HH:mm", SessionListItem.DisplayCulture);
 
     public string Subtitle
     {
@@ -104,6 +119,14 @@ public sealed class ReportListItem(ApiReport report)
     }
 
     public override string ToString() => $"{Title}. {Subtitle}";
+}
+
+/// <summary>Un prompt del desplegable «Process again». El nombre dice si esta reunión ya tiene un reporte con él.</summary>
+public sealed record PromptChoice(PromptEntry Entry, bool AlreadyUsed)
+{
+    public string Label => Entry.DisplayName + (AlreadyUsed ? " (already used)" : string.Empty);
+
+    public override string ToString() => Label;
 }
 
 /// <summary>
@@ -124,7 +147,11 @@ public partial class HistoryViewModel : ObservableObject
     private readonly PromptLibraryService _prompts;
     private readonly MeetingUploadQueue _queue;
     private readonly IReportStorage _reportStorage;
+    private readonly DispatcherQueue _dispatcherQueue = DispatcherQueue.GetForCurrentThread();
     private readonly List<SessionListItem> _allSessions = [];
+    private IReadOnlyList<PromptEntry> _catalog = [];
+    private string? _promptsError;
+    private bool _attached;
     private int _searchVersion;
 
     [ObservableProperty]
@@ -179,7 +206,20 @@ public partial class HistoryViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(SelectedPromptDescription))]
     [NotifyPropertyChangedFor(nameof(CanRegenerate))]
     [NotifyCanExecuteChangedFor(nameof(RegenerateReportCommand))]
-    private PromptEntry? selectedPrompt;
+    private PromptChoice? selectedPrompt;
+
+    /// <summary>Dónde está la re-extracción de la reunión abierta; null si no hay ninguna que contar.</summary>
+    [ObservableProperty]
+    private string? reextractStatus;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanRegenerate))]
+    [NotifyPropertyChangedFor(nameof(RegenerateHint))]
+    [NotifyCanExecuteChangedFor(nameof(RegenerateReportCommand))]
+    private bool isSelectedPromptPending;
+
+    [ObservableProperty]
+    private bool isReextracting;
 
     /// <summary>El enlace de escucha de 15 minutos (una credencial: sólo va al reproductor, nunca al log).</summary>
     [ObservableProperty]
@@ -189,7 +229,7 @@ public partial class HistoryViewModel : ObservableObject
 
     public ObservableCollection<ReportListItem> Reports { get; } = [];
 
-    public ObservableCollection<PromptEntry> Prompts { get; } = [];
+    public ObservableCollection<PromptChoice> Prompts { get; } = [];
 
     public bool IsEmpty => !IsLoading && string.IsNullOrEmpty(ErrorDetails) && _allSessions.Count == 0;
 
@@ -199,11 +239,11 @@ public partial class HistoryViewModel : ObservableObject
 
     public string? SelectedReportMarkdown => SelectedReport?.Report.Markdown;
 
-    public bool CanRegenerate => SelectedSession is not null && HasTranscript && SelectedPrompt is not null && !IsBusy;
+    public bool CanRegenerate => SelectedSession is not null && HasTranscript && SelectedPrompt is not null && !IsBusy && !IsSelectedPromptPending;
 
-    public string SelectedPromptText => SelectedPrompt?.Text ?? string.Empty;
+    public string SelectedPromptText => SelectedPrompt?.Entry.Text ?? string.Empty;
 
-    public string SelectedPromptDescription => SelectedPrompt?.Catalog.Description ?? string.Empty;
+    public string SelectedPromptDescription => SelectedPrompt?.Entry.Catalog.Description ?? string.Empty;
 
     public string RegenerateHint
     {
@@ -216,8 +256,9 @@ public partial class HistoryViewModel : ObservableObject
                     "That usually means the recording failed before it was transcribed.";
             }
 
-            return "The server does this, and it costs one LLM call (it counts toward the daily cap). It is added as another report " +
-                "for this meeting, and the new .md reaches the vault through the Record queue, without replacing the previous one.";
+            if (_promptsError is not null) return $"{_promptsError} Use Refresh to try again.";
+            if (IsSelectedPromptPending) return "A report with this prompt is already on its way.";
+            return "Costs one LLM call (it counts toward the daily cap). Adds a report and its .md to the vault; the previous ones stay.";
         }
     }
 
@@ -259,8 +300,9 @@ public partial class HistoryViewModel : ObservableObject
                 _ => $"{sessions.Count} meetings on record."
             };
 
-            await ApplySearchAsync(++_searchVersion, previouslySelected);
+            // Los prompts primero, y aparte: sin ellos la lista de reuniones se ve igual.
             await LoadPromptsAsync();
+            await ApplySearchAsync(++_searchVersion, previouslySelected);
         }
         catch (Exception exception)
         {
@@ -282,10 +324,92 @@ public partial class HistoryViewModel : ObservableObject
 
     private async Task LoadPromptsAsync()
     {
-        if (Prompts.Count > 0) return;
-        IReadOnlyList<PromptEntry> entries = await _prompts.LoadAsync();
-        foreach (PromptEntry entry in entries) Prompts.Add(entry);
-        SelectedPrompt = Prompts.FirstOrDefault();
+        try
+        {
+            // Con los archivados: un reporte viejo conserva el nombre de su tipo. El desplegable no los ofrece.
+            _catalog = await _prompts.LoadAsync(includeArchived: true);
+            _promptsError = null;
+        }
+        catch (Exception exception)
+        {
+            AppLog.Failure("HistoryViewModel.LoadPrompts", exception);
+            _promptsError = "Could not load the prompts: " + (exception is ApiException api ? api.Error.Describe() : exception.Message);
+        }
+
+        ShowPrompts(keepChosen: true);
+        OnPropertyChanged(nameof(RegenerateHint));
+    }
+
+    private string PromptName(string promptId) =>
+        _catalog.FirstOrDefault(entry => string.Equals(entry.PromptId, promptId, StringComparison.OrdinalIgnoreCase))?.DisplayName ?? promptId;
+
+    /// <summary>
+    /// Arma el desplegable para la reunión abierta: marca los prompts que ya usó y propone el primero que no.
+    /// </summary>
+    private void ShowPrompts(bool keepChosen)
+    {
+        string? chosen = keepChosen ? SelectedPrompt?.Entry.PromptId : null;
+        var used = new HashSet<string>(Reports.Select(report => report.Report.PromptId), StringComparer.OrdinalIgnoreCase);
+        Prompts.Clear();
+        foreach (PromptEntry entry in _catalog.Where(entry => !entry.Catalog.IsArchived))
+        {
+            Prompts.Add(new PromptChoice(entry, used.Contains(entry.PromptId)));
+        }
+
+        SelectedPrompt = Prompts.FirstOrDefault(choice => string.Equals(choice.Entry.PromptId, chosen, StringComparison.OrdinalIgnoreCase))
+            ?? Prompts.FirstOrDefault(choice => !choice.AlreadyUsed)
+            ?? Prompts.FirstOrDefault();
+    }
+
+    partial void OnSelectedPromptChanged(PromptChoice? value) => UpdatePending();
+
+    /// <summary>La página se ve: se sigue la cola (la re-extracción corre ahí).</summary>
+    public void Attach()
+    {
+        if (_attached) return;
+        _attached = true;
+        _queue.Changed += OnQueueChanged;
+    }
+
+    public void Detach()
+    {
+        _attached = false;
+        _queue.Changed -= OnQueueChanged;
+    }
+
+    /// <summary>Llega en el hilo de la cola.</summary>
+    private void OnQueueChanged(object? sender, QueuedMeeting meeting)
+    {
+        if (meeting.Kind != QueuedMeetingKind.Reextract) return;
+        _dispatcherQueue.TryEnqueue(() =>
+        {
+            if (!_attached || meeting.IdSession is not { } idSession || SelectedSession?.SessionId != idSession) return;
+            UpdatePending();
+            ShowReextract(meeting);
+            if (meeting.Status == QueuedMeetingStatus.Ready) _ = LoadSessionDetailAsync(idSession, meeting.IdReport);
+        });
+    }
+
+    private IEnumerable<QueuedMeeting> ReextractsOf(long idSession) =>
+        _queue.Items.Where(item => item.Kind == QueuedMeetingKind.Reextract && item.IdSession == idSession);
+
+    /// <summary>La misma reunión con el mismo prompt, sin terminar: no se encola (ni se cobra) dos veces.</summary>
+    private void UpdatePending() =>
+        IsSelectedPromptPending = SelectedSession is { } session && SelectedPrompt is { } prompt && ReextractsOf(session.SessionId)
+            .Any(item => !item.IsFinished && string.Equals(item.PromptId, prompt.Entry.PromptId, StringComparison.OrdinalIgnoreCase));
+
+    private void ShowReextract(QueuedMeeting meeting)
+    {
+        string name = PromptName(meeting.PromptId ?? string.Empty);
+        IsReextracting = !meeting.IsFinished;
+        ReextractStatus = meeting.Status switch
+        {
+            QueuedMeetingStatus.Ready => $"The report with \"{name}\" is ready, and its .md is in the vault.",
+            QueuedMeetingStatus.Failed => $"\"{name}\" failed: {meeting.Error}",
+            QueuedMeetingStatus.Processing => $"\"{name}\": the server is writing the report.",
+            QueuedMeetingStatus.WritingReport => $"\"{name}\": saving the .md to the vault.",
+            _ => $"\"{name}\": waiting to be sent."
+        } + (string.IsNullOrWhiteSpace(meeting.Notice) ? string.Empty : $" {meeting.Notice}");
     }
 
     partial void OnSearchTextChanged(string value) => _ = SearchAfterPauseAsync();
@@ -384,17 +508,23 @@ public partial class HistoryViewModel : ObservableObject
         Transcript = null;
         TranscriptDetails = null;
         AudioSource = null;
+        ReextractStatus = null;
+        IsReextracting = false;
         if (value is null) return;
-        _ = LoadSessionDetailAsync(value.SessionId);
+
+        // Lo que sigue en curso (o falló) se cuenta también al volver a abrir la reunión.
+        if (ReextractsOf(value.SessionId).FirstOrDefault(item => item.Status != QueuedMeetingStatus.Ready) is { } pending) ShowReextract(pending);
+        UpdatePending();
+        _ = LoadSessionDetailAsync(value.SessionId, preferredReport: null);
     }
 
-    private async Task LoadSessionDetailAsync(long sessionId)
+    private async Task LoadSessionDetailAsync(long sessionId, long? preferredReport)
     {
         try
         {
             ApiTranscript? storedTranscript = await _history.GetTranscriptAsync(sessionId);
             IReadOnlyList<ApiReport> reports = await _history.GetReportsAsync(sessionId);
-            if (SelectedSession?.SessionId != sessionId) return;
+            if (SelectedSession is not { } session || session.SessionId != sessionId) return;
 
             Transcript = storedTranscript?.Text;
             TranscriptDetails = storedTranscript is null
@@ -404,8 +534,10 @@ public partial class HistoryViewModel : ObservableObject
                   storedTranscript.CreatedAt.ToLocalTime().ToString("dd/MM/yyyy HH:mm", SessionListItem.DisplayCulture);
 
             Reports.Clear();
-            foreach (ApiReport report in reports.OrderByDescending(report => report.CreatedAt)) Reports.Add(new ReportListItem(report));
-            SelectedReport = Reports.FirstOrDefault();
+            foreach (ApiReport report in reports.OrderByDescending(report => report.CreatedAt)) Reports.Add(new ReportListItem(report, PromptName(report.PromptId)));
+            SelectedReport = Reports.FirstOrDefault(report => report.Report.IdReport == preferredReport) ?? Reports.FirstOrDefault();
+            session.SetReportCount(reports.Count);
+            ShowPrompts(keepChosen: preferredReport is not null);
         }
         catch (Exception exception)
         {
@@ -421,9 +553,9 @@ public partial class HistoryViewModel : ObservableObject
     {
         if (SelectedSession is not { } session || SelectedPrompt is not { } prompt) return;
 
-        QueuedMeeting queued = _queue.EnqueueReextract(session.SessionId, prompt.PromptId, SessionSource.Window);
-        StatusMessage = $"Extracting the meeting of {session.StartedAtLocal.ToString("d", SessionListItem.DisplayCulture)} again with " +
-            $"\"{prompt.DisplayName}\" is in the queue ({queued.Id}). Its status is on Record; the .md reaches the vault when the server finishes.";
+        QueuedMeeting queued = _queue.EnqueueReextract(session.SessionId, prompt.Entry.PromptId, SessionSource.Window);
+        UpdatePending();
+        ShowReextract(queued);
     }
 
     private bool CanListen() => SelectedSession?.HasArchivedAudio == true && !IsBusy;

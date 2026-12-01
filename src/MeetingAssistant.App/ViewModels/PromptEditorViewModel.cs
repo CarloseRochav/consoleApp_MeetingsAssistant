@@ -27,18 +27,63 @@ public sealed class PromptVersionItem
     public override string ToString() => $"{Title}. {Subtitle}";
 }
 
-/// <summary>
-/// El editor de prompts por la API (paso B): el catálogo que publica el worker y MIS ediciones (la
-/// capa propia, nunca la compartida, como el teléfono). Guardar crea una versión nueva que vale
-/// para los reportes nuevos de todos mis dispositivos; "volver al original" escribe una vuelta al
-/// texto del catálogo.
-/// </summary>
-public partial class PromptEditorViewModel(PromptLibraryService library) : ObservableObject
+/// <summary>Un prompt en la lista de la página Prompts.</summary>
+public sealed class PromptListItem(PromptEntry entry, bool sharedLayer)
 {
+    public PromptEntry Entry { get; } = entry;
+
+    public string Title => Entry.DisplayName;
+
+    public string Subtitle => string.Join(" · ", new[]
+    {
+        Entry.Catalog.IsCustom ? "Conversation type" : "Built-in",
+        Entry.InEffect switch
+        {
+            null => "original text",
+            { IsMine: true } row => $"your version {row.Version}",
+            { } row => $"shared version {row.Version}"
+        },
+        sharedLayer ? "everyone" : null,
+        Entry.Catalog.IsArchived ? "archived" : null
+    }.Where(part => part is not null));
+
+    public override string ToString() => $"{Title}. {Subtitle}";
+}
+
+/// <summary>
+/// La página Prompts: el catálogo (los del código y los tipos de conversación) y sus ediciones. Mi
+/// capa se escribe con el token del dispositivo y vale sólo para mí; un admin que da su contraseña ve
+/// también los archivados, la capa compartida y administra los tipos (decisión del dueño, 2026-11-30).
+/// Guardar crea una versión nueva; "volver al original" escribe una vuelta al texto del catálogo.
+/// </summary>
+public partial class PromptEditorViewModel(PromptLibraryService library, PromptAdminService admin, UserLoginService login) : ObservableObject
+{
+    /// <summary>La página edita la capa compartida (vale para todos los que no tienen una versión propia).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(DirtyHint))]
+    private bool isSharedLayer;
+
+    /// <summary>Un admin dio su contraseña en esta visita. El login en sí vence solo; cada acción lo vuelve a pedir.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanRename))]
+    [NotifyPropertyChangedFor(nameof(CanArchive))]
+    [NotifyPropertyChangedFor(nameof(CanRestore))]
+    private bool isAdminMode;
+
+    /// <summary>Pide la contraseña si hace falta. False = se canceló.</summary>
+    public Func<Task<bool>>? EnsureLogin { get; set; }
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(StructuredOutputWarning))]
     [NotifyPropertyChangedFor(nameof(HasStructuredOutputWarning))]
     [NotifyPropertyChangedFor(nameof(SelectedPromptDescription))]
+    [NotifyPropertyChangedFor(nameof(SelectedPromptName))]
+    [NotifyCanExecuteChangedFor(nameof(SaveCommand))]
+    [NotifyCanExecuteChangedFor(nameof(RestoreOriginalCommand))]
+    [NotifyPropertyChangedFor(nameof(IsReadOnly))]
+    [NotifyPropertyChangedFor(nameof(CanRename))]
+    [NotifyPropertyChangedFor(nameof(CanArchive))]
+    [NotifyPropertyChangedFor(nameof(CanRestore))]
     private PromptEntry? selectedPrompt;
 
     [ObservableProperty]
@@ -61,6 +106,9 @@ public partial class PromptEditorViewModel(PromptLibraryService library) : Obser
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(SaveCommand))]
     [NotifyCanExecuteChangedFor(nameof(RestoreOriginalCommand))]
+    [NotifyPropertyChangedFor(nameof(CanRename))]
+    [NotifyPropertyChangedFor(nameof(CanArchive))]
+    [NotifyPropertyChangedFor(nameof(CanRestore))]
     private bool isBusy;
 
     [ObservableProperty]
@@ -74,11 +122,24 @@ public partial class PromptEditorViewModel(PromptLibraryService library) : Obser
 
     private string? _loadedText;
 
-    public ObservableCollection<PromptEntry> Prompts { get; } = [];
+    public ObservableCollection<PromptListItem> Prompts { get; } = [];
 
     public ObservableCollection<PromptVersionItem> Versions { get; } = [];
 
     public string SelectedPromptDescription => SelectedPrompt?.Catalog.Description ?? string.Empty;
+
+    public string SelectedPromptName => SelectedPrompt?.DisplayName ?? string.Empty;
+
+    /// <summary>Un tipo archivado se mira y se restaura, pero su texto no se edita (el servidor tampoco lo deja).</summary>
+    public bool IsReadOnly => SelectedPrompt?.Catalog.IsArchived == true;
+
+    private bool CanManageSelected => IsAdminMode && !IsBusy && SelectedPrompt?.Catalog.IsCustom == true;
+
+    public bool CanRename => CanManageSelected && !IsReadOnly;
+
+    public bool CanArchive => CanManageSelected && !IsReadOnly;
+
+    public bool CanRestore => CanManageSelected && IsReadOnly;
 
     public bool IsDirty => SelectedPrompt is not null && Normalize(EditorText) != Normalize(SelectedPrompt.Text);
 
@@ -86,8 +147,14 @@ public partial class PromptEditorViewModel(PromptLibraryService library) : Obser
 
     public Func<string, Task<bool>>? ConfirmDiscard { get; set; }
 
-    public string DirtyHint => IsDirty
+    public string DirtyHint => IsReadOnly
+        ? "This type is archived: nobody can pick it, and its text cannot be edited. Restore it to use it again."
+        : IsDirty && IsSharedLayer
+        ? "There are unsaved changes. Saving changes the prompt for EVERYONE who has no version of their own."
+        : IsDirty
         ? "There are unsaved changes. Saving creates a new version in your layer and applies to new reports (including the phone's)."
+        : IsSharedLayer
+        ? "No changes: the editor shows the shared text."
         : "No changes: the editor shows the version in effect for you.";
 
     public bool HasStructuredOutputWarning =>
@@ -99,31 +166,109 @@ public partial class PromptEditorViewModel(PromptLibraryService library) : Obser
           "You can change the instructions, but if you change the output format, the next report will fail when it is read."
         : null;
 
-    /// <summary>Carga el catálogo y mis ediciones. Lo llama el panel al abrirse.</summary>
-    public async Task LoadAsync(string? keepPromptId = null)
+    /// <summary>Carga el catálogo y las ediciones de la capa. Lo llama la página al abrirse. False si no se pudo.</summary>
+    public async Task<bool> LoadAsync(string? keepPromptId = null)
     {
+        string? keep = keepPromptId ?? SelectedPrompt?.PromptId;
         IsBusy = true;
         ErrorDetails = null;
         try
         {
-            IReadOnlyList<PromptEntry> entries = await library.LoadAsync();
+            IReadOnlyList<PromptEntry> entries = IsSharedLayer
+                ? await library.LoadSharedAsync(includeArchived: IsAdminMode)
+                : await library.LoadAsync(includeArchived: IsAdminMode);
             Prompts.Clear();
-            foreach (PromptEntry entry in entries) Prompts.Add(entry);
-            StorageHint = "Prompts come from the server. Your edits are saved in your layer and apply to new reports on every device.";
-            SelectedPrompt = Prompts.FirstOrDefault(prompt => string.Equals(prompt.PromptId, keepPromptId ?? SelectedPrompt?.PromptId, StringComparison.OrdinalIgnoreCase))
-                ?? Prompts.FirstOrDefault();
+            foreach (PromptEntry entry in entries) Prompts.Add(new PromptListItem(entry, IsSharedLayer));
+            StorageHint = IsSharedLayer
+                ? "The shared text applies to everyone who has no version of their own."
+                : "The instructions the AI follows to turn a transcript into a report. Your versions apply only to you, on every device.";
+            SelectedPrompt = entries.FirstOrDefault(prompt => string.Equals(prompt.PromptId, keep, StringComparison.OrdinalIgnoreCase))
+                ?? entries.FirstOrDefault();
             LoadActive();
+            return true;
         }
         catch (Exception exception)
         {
             AppLog.Failure("PromptEditor.Load", exception);
             StorageHint = "Could not read prompts from the server: " + (exception is ApiException api ? api.Error.Describe() : exception.Message);
             ErrorDetails = exception.ToString();
+            return false;
         }
         finally
         {
             IsBusy = false;
         }
+    }
+
+    /// <summary>Cambia de capa (preguntando antes si hay cambios sin guardar). False = se queda donde estaba.</summary>
+    public async Task<bool> TrySetSharedLayerAsync(bool shared)
+    {
+        if (shared == IsSharedLayer) return true;
+        if (!await ConfirmLeaveAsync()) return false;
+        IsSharedLayer = shared;
+        if (await LoadAsync()) return true;
+
+        // No se pudo leer la otra capa: el editor sigue siendo el de antes, y su capa también.
+        IsSharedLayer = !shared;
+        return false;
+    }
+
+    /// <summary>Un admin abrió su login: la lista pasa a mostrar también los archivados.</summary>
+    public async Task EnterAdminModeAsync()
+    {
+        if (!login.IsAdmin)
+        {
+            StatusMessage = "Only an admin can manage conversation types and the shared text.";
+            return;
+        }
+
+        if (!await ConfirmLeaveAsync()) return;
+        IsAdminMode = true;
+        await LoadAsync();
+    }
+
+    public Task CreateTypeAsync(string name, string description, string text) => WriteTypeAsync(() => admin.CreateAsync(name, description, text));
+
+    public Task RenameTypeAsync(string name, string description) =>
+        SelectedPrompt is { } prompt ? WriteTypeAsync(() => admin.RenameAsync(prompt.PromptId, name, description)) : Task.CompletedTask;
+
+    public Task ArchiveTypeAsync() => SelectedPrompt is { } prompt ? WriteTypeAsync(() => admin.ArchiveAsync(prompt.PromptId)) : Task.CompletedTask;
+
+    public Task RestoreTypeAsync() => SelectedPrompt is { } prompt ? WriteTypeAsync(() => admin.RestoreAsync(prompt.PromptId)) : Task.CompletedTask;
+
+    /// <summary>Quien llama ya preguntó por los cambios sin guardar: después de escribir se recarga todo.</summary>
+    private async Task WriteTypeAsync(Func<Task<PromptTypeResult>> write)
+    {
+        IsBusy = true;
+        ErrorDetails = null;
+        try
+        {
+            if (EnsureLogin is null || !await EnsureLogin()) return;
+            PromptTypeResult result = await write();
+            if (result.Saved) await LoadAsync(result.Prompt?.PromptId);
+            StatusMessage = result.Message;
+        }
+        catch (Exception exception)
+        {
+            Failed("PromptEditor.WriteType", exception, "Could not save the conversation type.");
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    private void Failed(string context, Exception exception, string message)
+    {
+        if (exception is LoginRequiredException)
+        {
+            StatusMessage = $"{message} {exception.Message}";
+            return;
+        }
+
+        AppLog.Failure(context, exception);
+        StatusMessage = message;
+        ErrorDetails = exception.ToString();
     }
 
     public async Task<bool> ConfirmLeaveAsync()
@@ -162,7 +307,7 @@ public partial class PromptEditorViewModel(PromptLibraryService library) : Obser
         LoadActive();
     }
 
-    private bool CanSave() => IsDirty && !IsBusy && !string.IsNullOrWhiteSpace(EditorText) && !string.IsNullOrWhiteSpace(VersionName);
+    private bool CanSave() => !IsReadOnly && IsDirty && !IsBusy && !string.IsNullOrWhiteSpace(EditorText) && !string.IsNullOrWhiteSpace(VersionName);
 
     [RelayCommand(CanExecute = nameof(CanSave))]
     private async Task SaveAsync()
@@ -172,7 +317,10 @@ public partial class PromptEditorViewModel(PromptLibraryService library) : Obser
         ErrorDetails = null;
         try
         {
-            PromptSaveResult result = await library.SaveAsync(prompt, VersionName, EditorText, Note);
+            if (IsSharedLayer && (EnsureLogin is null || !await EnsureLogin())) return;
+            PromptSaveResult result = IsSharedLayer
+                ? await admin.SaveSharedAsync(prompt, VersionName, EditorText, Note)
+                : await library.SaveAsync(prompt, VersionName, EditorText, Note);
             StatusMessage = result.Message;
             if (result.Saved)
             {
@@ -183,9 +331,7 @@ public partial class PromptEditorViewModel(PromptLibraryService library) : Obser
         }
         catch (Exception exception)
         {
-            AppLog.Failure("PromptEditor.Save", exception);
-            StatusMessage = "Could not save. The prompt in effect did not change.";
-            ErrorDetails = exception.ToString();
+            Failed("PromptEditor.Save", exception, "Could not save. Your text is still in the editor.");
         }
         finally
         {
@@ -202,7 +348,7 @@ public partial class PromptEditorViewModel(PromptLibraryService library) : Obser
         StatusMessage = "Changes discarded.";
     }
 
-    private bool CanRestoreOriginal() => !IsBusy && SelectedPrompt?.CanUseBuiltIn == true;
+    private bool CanRestoreOriginal() => !IsBusy && !IsReadOnly && SelectedPrompt?.CanUseBuiltIn == true;
 
     [RelayCommand(CanExecute = nameof(CanRestoreOriginal))]
     private async Task RestoreOriginalAsync()
@@ -214,15 +360,14 @@ public partial class PromptEditorViewModel(PromptLibraryService library) : Obser
         ErrorDetails = null;
         try
         {
-            PromptSaveResult result = await library.UseBuiltInAsync(prompt);
+            if (IsSharedLayer && (EnsureLogin is null || !await EnsureLogin())) return;
+            PromptSaveResult result = IsSharedLayer ? await admin.UseBuiltInSharedAsync(prompt) : await library.UseBuiltInAsync(prompt);
             if (result.Saved) await LoadAsync(prompt.PromptId);
             StatusMessage = result.Message;
         }
         catch (Exception exception)
         {
-            AppLog.Failure("PromptEditor.RestoreOriginal", exception);
-            StatusMessage = "Could not go back to the original. The prompt in effect did not change.";
-            ErrorDetails = exception.ToString();
+            Failed("PromptEditor.RestoreOriginal", exception, "Could not go back to the original.");
         }
         finally
         {
@@ -243,18 +388,20 @@ public partial class PromptEditorViewModel(PromptLibraryService library) : Obser
 
         EditorText = prompt.Text;
         _loadedText = prompt.Text;
-        VersionName = prompt.SuggestedVersion();
+        VersionName = prompt.SuggestedVersion(IsSharedLayer);
 
         ActiveVersionText = prompt.InEffect switch
         {
+            { } row when IsSharedLayer => $"The shared version {row.Version} is in effect, from {Local(row.CreatedAt)}.",
+            null when IsSharedLayer => $"The original ({prompt.Catalog.Version}) is the shared text.",
             null when prompt.BuiltInChosen => $"The original ({prompt.Catalog.Version}) is in effect: you went back to it.",
-            null => $"The original ({prompt.Catalog.Version}) is in effect, as defined in the worker.",
+            null => $"The original ({prompt.Catalog.Version}) is in effect.",
             { IsMine: true } row => $"Your version {row.Version} is in effect, from {Local(row.CreatedAt)}.",
             { } row => $"The shared version {row.Version} is in effect, from {Local(row.CreatedAt)} (you do not have your own)."
         };
 
-        Versions.Add(new PromptVersionItem(prompt.Catalog.Version, prompt.InEffect is null ? "original, defined in the worker · in effect" : "original, defined in the worker", prompt.Catalog.SystemPrompt));
-        if (prompt.InEffect is { IsMine: false } shared)
+        Versions.Add(new PromptVersionItem(prompt.Catalog.Version, prompt.InEffect is null ? "original · in effect" : "original", prompt.Catalog.SystemPrompt));
+        if (!IsSharedLayer && prompt.InEffect is { IsMine: false } shared)
         {
             Versions.Add(new PromptVersionItem(shared.Version ?? "(shared)", $"shared · {Local(shared.CreatedAt)} · in effect", shared.SystemPrompt));
         }
@@ -262,7 +409,8 @@ public partial class PromptEditorViewModel(PromptLibraryService library) : Obser
         foreach (PromptVersionRow row in prompt.Own)
         {
             bool active = prompt.InEffect?.IdPromptVersion == row.IdPromptVersion;
-            string subtitle = string.Join(" · ", new[] { row.IsRevert ? "back to the original" : "yours", Local(row.CreatedAt), active ? "in effect" : null, row.Note }
+            string subtitle = string.Join(" · ", new[] { row.IsRevert ? "back to the original" : row.IsMine ? "yours" : "shared", Local(row.CreatedAt), active ? "in effect" : null,
+                    prompt.IsOutdated(row) ? $"made on the older original {row.BaseVersion}, no longer applies" : null, row.Note }
                 .Where(part => !string.IsNullOrWhiteSpace(part)));
             Versions.Add(new PromptVersionItem(row.Version ?? "(original)", subtitle, row.SystemPrompt));
         }

@@ -8,39 +8,6 @@
     xmlns:vm="using:MeetingAssistant.App.ViewModels"
     mc:Ignorable="d">
 
-    <Page.Resources>
-        <!--
-            El diálogo no está en el árbol: se muestra con XamlRoot y el DataContext
-            de la página. La re-extracción deja de ocupar la página.
-        -->
-        <ContentDialog x:Key="ExtractDialog"
-                       Title="Extract again"
-                       PrimaryButtonText="Generate new report"
-                       CloseButtonText="Cancel"
-                       DefaultButton="Primary"
-                       PrimaryButtonClick="ExtractDialog_PrimaryButtonClick">
-            <StackPanel Spacing="8" MaxWidth="480">
-                <TextBlock Text="{Binding RegenerateHint}" Style="{StaticResource CaptionTextStyle}" />
-                <ComboBox Header="Catalog"
-                          ItemsSource="{Binding Prompts}"
-                          SelectedItem="{Binding SelectedPrompt, Mode=TwoWay}"
-                          DisplayMemberPath="DisplayName"
-                          HorizontalAlignment="Stretch" />
-                <TextBlock Text="{Binding SelectedPromptDescription}" Style="{StaticResource CaptionTextStyle}" />
-                <Expander Header="View the prompt text" HorizontalAlignment="Stretch">
-                    <TextBox Text="{Binding SelectedPromptText, Mode=OneWay}"
-                             AcceptsReturn="True"
-                             IsReadOnly="True"
-                             TextWrapping="Wrap"
-                             ScrollViewer.VerticalScrollBarVisibility="Auto"
-                             Height="160"
-                             FontFamily="Consolas" />
-                </Expander>
-                <ProgressBar IsIndeterminate="True" Visibility="Collapsed" />
-            </StackPanel>
-        </ContentDialog>
-    </Page.Resources>
-
     <!--
         Maestro-detalle en una sola página. La barra no tiene atrás y el Frame
         navega sin parámetro, así que el detalle no es otra página.
@@ -88,7 +55,7 @@
                     <DataTemplate x:DataType="vm:SessionListItem">
                         <StackPanel Padding="0,8" Spacing="2">
                             <TextBlock Text="{x:Bind Title}" TextWrapping="Wrap" FontWeight="SemiBold" />
-                            <TextBlock Text="{x:Bind Subtitle}" Style="{StaticResource CaptionTextStyle}" />
+                            <TextBlock Text="{x:Bind Subtitle, Mode=OneWay}" Style="{StaticResource CaptionTextStyle}" />
                             <TextBlock Text="{x:Bind Snippet, Mode=OneWay}"
                                        Visibility="{x:Bind HasSnippet, Mode=OneWay}"
                                        TextWrapping="Wrap"
@@ -122,6 +89,7 @@
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
 
@@ -146,19 +114,75 @@
                                 ToolTipService.ToolTip="Writes the .md into the vault (for example, one recorded on the phone)."
                                 MinWidth="220" />
                         <Button Content="Listen" Command="{Binding ListenCommand}" MinWidth="120" />
-                        <Button Content="Extract again" Click="ExtractAgain_Click" MinWidth="140" />
                     </StackPanel>
                     <TextBlock Text="{Binding AudioHint}" Style="{StaticResource CaptionTextStyle}" />
                 </StackPanel>
 
+                <!--
+                    Procesar otra vez, en la página. Era un ContentDialog declarado en
+                    Page.Resources: en Windows App SDK 2.3.1 ese oscurece la ventana y no se
+                    dibuja (reproducido 2026-11-30). Los diálogos se arman en código.
+                -->
+                <Border Grid.Row="2"
+                        Background="{ThemeResource AppCardBrush}"
+                        BorderBrush="{ThemeResource AppCardBorderBrush}"
+                        BorderThickness="1"
+                        CornerRadius="12"
+                        Padding="12,8,12,10">
+                    <StackPanel Spacing="4">
+                        <Grid ColumnSpacing="8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <ComboBox Header="Process this transcript again with"
+                                      ItemsSource="{Binding Prompts}"
+                                      SelectedItem="{Binding SelectedPrompt, Mode=TwoWay}"
+                                      DisplayMemberPath="Label"
+                                      PlaceholderText="Choose a prompt"
+                                      HorizontalAlignment="Stretch" />
+                            <Button Grid.Column="1" Content="View prompt" VerticalAlignment="Bottom">
+                                <Button.Flyout>
+                                    <Flyout Placement="Bottom">
+                                        <StackPanel Width="460" Spacing="8">
+                                            <TextBlock Text="{Binding SelectedPromptDescription}" Style="{StaticResource CaptionTextStyle}" />
+                                            <TextBox Text="{Binding SelectedPromptText, Mode=OneWay}"
+                                                     AcceptsReturn="True"
+                                                     IsReadOnly="True"
+                                                     TextWrapping="Wrap"
+                                                     ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                                     Height="300"
+                                                     FontFamily="Consolas" />
+                                        </StackPanel>
+                                    </Flyout>
+                                </Button.Flyout>
+                            </Button>
+                            <Button Grid.Column="2"
+                                    Content="Generate report"
+                                    Command="{Binding RegenerateReportCommand}"
+                                    Style="{StaticResource PrimaryButtonStyle}"
+                                    VerticalAlignment="Bottom" />
+                        </Grid>
+                        <TextBlock Text="{Binding RegenerateHint}" Style="{StaticResource CaptionTextStyle}" />
+                        <ProgressBar x:Name="ReextractBar" IsIndeterminate="True" Visibility="Collapsed" />
+                        <TextBlock x:Name="ReextractText"
+                                   Text="{Binding ReextractStatus}"
+                                   TextWrapping="Wrap"
+                                   IsTextSelectionEnabled="True"
+                                   AutomationProperties.LiveSetting="Polite"
+                                   Visibility="Collapsed" />
+                    </StackPanel>
+                </Border>
+
                 <MediaPlayerElement x:Name="AudioPlayer"
-                                    Grid.Row="2"
+                                    Grid.Row="3"
                                     AreTransportControlsEnabled="True"
                                     Height="80"
                                     Visibility="Collapsed" />
 
                 <TabView x:Name="ReportViewer"
-                         Grid.Row="3"
+                         Grid.Row="4"
                          IsAddTabButtonVisible="False"
                          TabWidthMode="SizeToContent"
                          HorizontalAlignment="Stretch"

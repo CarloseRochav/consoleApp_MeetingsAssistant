@@ -71,6 +71,9 @@ internal sealed class FakeDevLogApi : IDevLogApi
 
     public string ValidToken { get; set; } = GoodToken;
 
+    /// <summary>El usuario que contesta el login (por defecto, carlos, admin, sin vencimiento).</summary>
+    public LoginResult LoginAnswer { get; set; } = new("jwt_user_token", new LoginUser(1, "carlos", "admin"));
+
     public long MaxBytes { get; set; } = 1L << 30;
 
     /// <summary>Si no es null, la próxima llamada a ese método devuelve este error (una vez).</summary>
@@ -124,7 +127,7 @@ internal sealed class FakeDevLogApi : IDevLogApi
     {
         if (Fails(nameof(LoginAsync), out ApiResult<LoginResult> failure)) return Task.FromResult(failure);
         ApiResult<LoginResult> result = username == "carlos" && password.Span.SequenceEqual(Password)
-            ? new ApiResult<LoginResult>.Success(new LoginResult("jwt_user_token", new LoginUser(1, "carlos", "admin")))
+            ? new ApiResult<LoginResult>.Success(LoginAnswer)
             : new ApiResult<LoginResult>.Failure(new ApiError.Unauthorized());
         return Task.FromResult(result);
     }
@@ -214,11 +217,38 @@ internal sealed class FakeDevLogApi : IDevLogApi
 
     public Task<ApiResult<IReadOnlyList<ApiCostRow>>> GetCostsAsync(string deviceToken, int option, CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
-    public Task<ApiResult<IReadOnlyList<CatalogPrompt>>> GetPromptCatalogAsync(string deviceToken, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+    public Task<ApiResult<IReadOnlyList<CatalogPrompt>>> GetPromptCatalogAsync(string deviceToken, int option = 0, CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
     public Task<ApiResult<IReadOnlyList<PromptVersionRow>>> GetPromptVersionsAsync(string deviceToken, int option, CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
-    public Task<ApiResult<long>> InsertPromptVersionAsync(string deviceToken, string promptId, string baseVersion, string? version, string? systemPrompt, string? note, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+    public Task<ApiResult<long>> InsertPromptVersionAsync(string token, string promptId, string baseVersion, string? version, string? systemPrompt, string? note, bool shared = false, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
+    /// <summary>Lo que contesta el catálogo de tipos, y con qué token se lo llamó.</summary>
+    public ApiResult<CatalogPrompt>? PromptTypeAnswer { get; set; }
+
+    public List<string> PromptTypeTokens { get; } = [];
+
+    public Task<ApiResult<CatalogPrompt>> WritePromptTypeAsync(string userToken, int option, string? promptId, string? name, string? description, string? systemPrompt, CancellationToken cancellationToken = default)
+    {
+        PromptTypeTokens.Add(userToken);
+        return Task.FromResult(PromptTypeAnswer ?? throw new NotSupportedException());
+    }
+
+    public ApiResult<VideoLink>? VideoLinkAnswer { get; set; }
+
+    public ApiResult<VideoThumbsLink>? VideoThumbsAnswer { get; set; }
+
+    public ApiResult<long>? VideoDeleteAnswer { get; set; }
+
+    public Task<ApiResult<IReadOnlyList<VideoRow>>> GetVideosAsync(string deviceToken, int limit, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
+    public Task<ApiResult<VideoUsage>> GetVideoUsageAsync(string deviceToken, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
+    public Task<ApiResult<VideoLink>> GetVideoLinkAsync(string deviceToken, long idVideo, CancellationToken cancellationToken = default) => Task.FromResult(VideoLinkAnswer ?? throw new NotSupportedException());
+
+    public Task<ApiResult<VideoThumbsLink>> GetVideoThumbsLinkAsync(string deviceToken, long idVideo, CancellationToken cancellationToken = default) => Task.FromResult(VideoThumbsAnswer ?? throw new NotSupportedException());
+
+    public Task<ApiResult<long>> DeleteVideoAsync(string deviceToken, long idVideo, CancellationToken cancellationToken = default) => Task.FromResult(VideoDeleteAnswer ?? throw new NotSupportedException());
 
     public Task<ApiResult<IReadOnlyList<ApiSetting>>> GetSettingsAsync(string deviceToken, int option, CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
@@ -285,4 +315,12 @@ internal sealed class MemoryDeviceSessionStore : IDeviceSessionStore
     public void Save(DeviceSession session) => Stored = session;
 
     public void Clear() => Stored = null;
+}
+
+/// <summary>Un reloj que se mueve a mano.</summary>
+internal sealed class StepClock : TimeProvider
+{
+    public DateTimeOffset Now { get; set; } = DateTimeOffset.UtcNow;
+
+    public override DateTimeOffset GetUtcNow() => Now;
 }

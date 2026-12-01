@@ -2888,9 +2888,47 @@ vieja de la API, arreglada en el PR #8 del 2026-11-26) y borrar la base vieja `n
   de `stdlufg4cy7mlatesowner`, la cuenta nueva. Comprobado con el enlace: los cuatro archivos contestan
   200 y el `.msix` bajado es idéntico al armado (SHA-256); sin firma 409, listar y escribir 403. La
   directiva vence el 2028-11-30.
-- **Falta, del dueño:** instalar en cada máquina (`installer/INSTALL.md`) y probar el selector de tipo de conversación en la app
+- **Al día con el servidor (2026-11-30, sin sesión):** las 16 rutas que usa el escritorio existen en la API
+  desplegada (`dc54199`; 15 contestan 401 sin token y `Auth/Login` 405 a un GET; una ruta inventada, 404), y
+  los campos que manda y lee coinciden con sus modelos. Ni la API ni el worker tienen código sin desplegar.
+  **Sin probar:** llamadas con sesión.
+- **Falta, del dueño (para después, decisión del 2026-11-30):** instalar en cada máquina (`installer/INSTALL.md`) y probar el selector de tipo de conversación en la app
   real. **Sin probar:** la 1.0.5.0 instalada, y si algún ajuste guardado en una máquina tapa la dirección.
 - **Después de instalar en todas:** borrar `neondb`, y entonces quitar `--migrate-to-devlog` y Npgsql.
+
+### Escritorio 1.0.6: Prompts, Videos y procesar otra vez (2026-11-30, rama `desktop-1.0.6`)
+
+La 1.0.5.0 quedó instalada en la PC del dueño el 2026-11-30 ("works well"). Decisiones en `decision-log.md`.
+
+- **«Extract again» no se veía: causa probada.** El dueño vio la ventana oscurecerse sin diálogo.
+  Reproducido en una app aparte (mismo Windows App SDK 2.3.1, mismo tema): un `ContentDialog`
+  declarado en `Page.Resources` abre el fondo y no se dibuja; con `DefaultContentDialogStyle` tampoco;
+  armado en código sí. Venía de `7abb254` (2026-11-16). Todos los diálogos se arman en código.
+- **Procesar otra vez, en la página:** desplegable del catálogo en la reunión, que marca los prompts ya
+  usados y no deja encolar dos veces lo mismo; el estado se ve ahí y el reporte nuevo aparece solo. Si
+  los prompts no cargan, la lista de reuniones se ve igual.
+- **Prompts es una página** (salió de Configuración): catálogo, versiones propias y, para un admin con
+  su contraseña, crear / renombrar / archivar / restaurar tipos y el texto compartido.
+- **Error corregido:** el escritorio mostraba como vigente una edición hecha sobre un original más
+  viejo, que el worker y la web ya ignoran (`base_version`). Ahora se marca como vieja.
+- **Videos:** espacio usado, lista, reproductor (renueva el enlace de 15 min sin perder la posición),
+  miniaturas al mover la línea de tiempo, borrar con confirmación.
+- **Comprobado sin red:** compila con warnings como errores; autotests de la CI, con el nuevo
+  `--verify-videos` (246 comprobaciones, 0 fallas).
+- **En la app real (2026-11-30, paquete firmado de prueba 1.0.5.1 en la PC del dueño):** arranca, el
+  dispositivo sigue válido y el log queda sin errores. Tres re-extracciones de verdad, con su `.md` en el
+  vault (log): trabajo 58 (sesión 63, reporte 62), 59 y 60 (sesión 66, reportes 63 y 64). El dueño dio el
+  "go" y, a "¿funcionaron?" sobre la lista sin confirmar (en particular un video y el diálogo de la
+  contraseña), contestó "yes" (2026-11-30). **Sin medir:** la renovación del enlace pasados 15 min, borrar
+  un video, escribir un tipo y los dos temas no tienen dato propio.
+- **Visual Studio:** la solución compilaba la app como x86 en `Release | Any CPU` y en x86, y fallaba con
+  `NETSDK1032` (era la configuración activa del dueño); ahora va a x64 y la app se despliega en todas. Las
+  cuatro que se probaron compilan por línea de comandos; F5 en Visual Studio sin probar.
+- **1.0.6.0 publicada el 2026-11-30** (con el sí del dueño), en `releases` de `stdlufg4cy7mlatesowner`:
+  los cuatro archivos contestan 200, el `.msix` bajado es idéntico (SHA-256), sin firma 409, listar 403, y
+  el enlace de actualizaciones es el mismo de la 1.0.5.0.
+- **Falta, del dueño:** correr el comando de `artifacts\release\1.0.6.0\install-command.txt` en esta PC
+  (tiene la 1.0.5.1 de prueba) y en las demás máquinas.
 
 ### Consecuencias de Container Apps para el paso A
 

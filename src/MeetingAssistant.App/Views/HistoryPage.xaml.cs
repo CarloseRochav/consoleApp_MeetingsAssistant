@@ -30,6 +30,7 @@ public sealed partial class HistoryPage : Page
     private async void HistoryPage_Loaded(object sender, RoutedEventArgs e)
     {
         ViewModel.PropertyChanged += ViewModel_PropertyChanged;
+        ViewModel.Attach();
 
         try
         {
@@ -52,6 +53,7 @@ public sealed partial class HistoryPage : Page
     {
         AudioPlayer.MediaPlayer?.Pause();
         AudioPlayer.Source = null;
+        ViewModel.Detach();
         ViewModel.PropertyChanged -= ViewModel_PropertyChanged;
     }
 
@@ -74,33 +76,11 @@ public sealed partial class HistoryPage : Page
             case nameof(HistoryViewModel.IsBusy):
             case nameof(HistoryViewModel.HasSelection):
             case nameof(HistoryViewModel.SelectedReport):
-            case nameof(HistoryViewModel.CanRegenerate):
+            case nameof(HistoryViewModel.ReextractStatus):
+            case nameof(HistoryViewModel.IsReextracting):
                 ApplyVisibility();
                 break;
         }
-    }
-
-    private ContentDialog ExtractDialog => (ContentDialog)Resources["ExtractDialog"];
-
-    private async void ExtractAgain_Click(object sender, RoutedEventArgs e)
-    {
-        ContentDialog dialog = ExtractDialog;
-        dialog.XamlRoot = XamlRoot;
-        dialog.DataContext = ViewModel;
-        dialog.RequestedTheme = ActualTheme;
-        dialog.IsPrimaryButtonEnabled = ViewModel.CanRegenerate;
-        await dialog.ShowAsync();
-    }
-
-    private void ExtractDialog_PrimaryButtonClick(ContentDialog sender, ContentDialogButtonClickEventArgs args)
-    {
-        if (!ViewModel.CanRegenerate)
-        {
-            args.Cancel = true;
-            return;
-        }
-
-        ViewModel.RegenerateReportCommand.Execute(null);
     }
 
     /// <summary>
@@ -116,18 +96,8 @@ public sealed partial class HistoryPage : Page
         EmptyStatePanel.Visibility = ViewModel.IsEmpty ? Visibility.Visible : Visibility.Collapsed;
         DetailPanel.Visibility = ViewModel.HasSelection ? Visibility.Visible : Visibility.Collapsed;
         ReportCombo.Visibility = ViewModel.HasSelection && ViewModel.Reports.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        if (ExtractDialog.Content is StackPanel extractBody)
-        {
-            foreach (UIElement child in extractBody.Children)
-            {
-                if (child is ProgressBar busy)
-                {
-                    busy.Visibility = ViewModel.IsBusy ? Visibility.Visible : Visibility.Collapsed;
-                    break;
-                }
-            }
-        }
-        if (ExtractDialog.DataContext is not null) ExtractDialog.IsPrimaryButtonEnabled = ViewModel.CanRegenerate;
+        ReextractBar.Visibility = ViewModel.IsReextracting ? Visibility.Visible : Visibility.Collapsed;
+        ReextractText.Visibility = string.IsNullOrWhiteSpace(ViewModel.ReextractStatus) ? Visibility.Collapsed : Visibility.Visible;
     }
 
     /// <summary>

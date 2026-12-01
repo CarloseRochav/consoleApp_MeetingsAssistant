@@ -10,28 +10,16 @@ namespace MeetingAssistant.App.Views;
 
 public sealed partial class PromptEditorPanel : UserControl
 {
-    /// <summary>Mientras el code-behind devuelve el desplegable a su valor, su SelectionChanged no cuenta.</summary>
-    private bool _revertingSelection;
-
     public PromptEditorPanel()
     {
         InitializeComponent();
         DataContext = App.Services.GetRequiredService<PromptEditorViewModel>();
         ViewModel.PropertyChanged += ViewModel_PropertyChanged;
         ViewModel.ConfirmDiscard = ShowDiscardDialogAsync;
-        _revertingSelection = true;
-        PromptCombo.ItemsSource = ViewModel.Prompts;
-        _revertingSelection = false;
         ApplyVisibility();
-        Loaded += async (_, _) =>
-        {
-            // Los prompts vienen del servidor: se cargan al abrir el panel, no en el constructor.
-            await ViewModel.LoadAsync();
-            SelectPromptInCombo();
-        };
     }
 
-    private PromptEditorViewModel ViewModel => (PromptEditorViewModel)DataContext;
+    public PromptEditorViewModel ViewModel => (PromptEditorViewModel)DataContext;
 
     public bool HasUnsavedEdits => ViewModel.HasUnsavedEdits;
 
@@ -46,36 +34,11 @@ public sealed partial class PromptEditorPanel : UserControl
         }
     }
 
-    private async void PromptCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (_revertingSelection || PromptCombo.SelectedItem is not PromptEntry next) return;
-
-        if (!await ViewModel.TrySelectPromptAsync(next))
-        {
-            SelectPromptInCombo();
-        }
-    }
-
     private async void Versions_ItemClick(object sender, ItemClickEventArgs e)
     {
         if (e.ClickedItem is PromptVersionItem item)
         {
             await ViewModel.LoadVersionAsync(item);
-        }
-    }
-
-    /// <summary>Deja el desplegable en el prompt que tiene el ViewModel, sin disparar otra pregunta.</summary>
-    private void SelectPromptInCombo()
-    {
-        _revertingSelection = true;
-        try
-        {
-            PromptCombo.SelectedItem = ViewModel.Prompts.FirstOrDefault(prompt =>
-                string.Equals(prompt.PromptId, ViewModel.SelectedPrompt?.PromptId, StringComparison.OrdinalIgnoreCase));
-        }
-        finally
-        {
-            _revertingSelection = false;
         }
     }
 

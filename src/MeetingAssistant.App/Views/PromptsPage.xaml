@@ -1,0 +1,76 @@
+<Page
+    x:Class="MeetingAssistant.App.Views.PromptsPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:views="using:MeetingAssistant.App.Views"
+    xmlns:vm="using:MeetingAssistant.App.ViewModels"
+    mc:Ignorable="d">
+
+    <!-- Maestro-detalle, como Historial: el catálogo a la izquierda y el editor a la derecha. -->
+    <Grid Padding="24" ColumnSpacing="16">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="320" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+
+        <Grid RowSpacing="12">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <TextBlock Text="Prompts" Style="{StaticResource PageTitleStyle}" />
+
+            <StackPanel Grid.Row="1" Spacing="8">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Button x:Name="RefreshButton" Content="Refresh" Click="Refresh_Click" MinWidth="100" />
+                    <Button x:Name="ManageButton"
+                            Content="Manage types..."
+                            Click="Manage_Click"
+                            ToolTipService.ToolTip="Admins only: create, rename and archive conversation types, and edit the shared text. Asks for your DevLog password." />
+                    <Button x:Name="NewTypeButton" Content="New type" Click="NewType_Click" Visibility="Collapsed" />
+                </StackPanel>
+                <SelectorBar x:Name="LayerBar" SelectionChanged="LayerBar_SelectionChanged" Visibility="Collapsed">
+                    <SelectorBarItem x:Name="MineItem" Text="My versions" IsSelected="True" />
+                    <SelectorBarItem x:Name="SharedItem" Text="Shared (everyone)" />
+                </SelectorBar>
+                <ProgressBar x:Name="BusyBar" IsIndeterminate="True" Visibility="Collapsed" />
+            </StackPanel>
+
+            <!--
+                Sin binding en SelectedItem a propósito: con TwoWay el cambio ya llegó al
+                ViewModel (y borró el editor) antes de poder preguntar por los cambios sin guardar.
+            -->
+            <ListView x:Name="PromptList"
+                      Grid.Row="2"
+                      SelectionMode="Single"
+                      SelectionChanged="PromptList_SelectionChanged"
+                      Background="Transparent">
+                <ListView.ItemTemplate>
+                    <DataTemplate x:DataType="vm:PromptListItem">
+                        <StackPanel Padding="0,8" Spacing="2">
+                            <TextBlock Text="{x:Bind Title}" TextWrapping="Wrap" FontWeight="SemiBold" />
+                            <TextBlock Text="{x:Bind Subtitle}" Style="{StaticResource CaptionTextStyle}" />
+                        </StackPanel>
+                    </DataTemplate>
+                </ListView.ItemTemplate>
+            </ListView>
+        </Grid>
+
+        <Border Grid.Column="1" Padding="16,0,0,0" BorderBrush="{ThemeResource AppCardBorderBrush}" BorderThickness="1,0,0,0">
+            <ScrollViewer>
+                <StackPanel MaxWidth="760" Spacing="12" Padding="0,0,16,0">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button x:Name="RenameButton" Content="Rename" Click="Rename_Click" Visibility="Collapsed" />
+                        <Button x:Name="ArchiveButton" Content="Archive" Click="Archive_Click" Visibility="Collapsed" />
+                        <Button x:Name="RestoreButton" Content="Restore" Click="Restore_Click" Visibility="Collapsed" />
+                    </StackPanel>
+                    <views:PromptEditorPanel x:Name="Editor" />
+                </StackPanel>
+            </ScrollViewer>
+        </Border>
+    </Grid>
+</Page>

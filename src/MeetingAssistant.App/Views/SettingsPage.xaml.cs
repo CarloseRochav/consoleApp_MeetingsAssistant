@@ -9,16 +9,12 @@ namespace MeetingAssistant.App.Views;
 public sealed partial class SettingsPage : Page, IConfirmNavigation
 {
     /// <summary>
-    /// Los ajustes de arriba y el editor de prompts. Cada uno se guarda con su
-    /// propio botón, así que se pregunta por cada uno.
+    /// Los ajustes de esta máquina y los del servidor. Cada uno se guarda con su
+    /// propio botón.
     /// </summary>
-    public bool HasUnsavedChanges => Form.HasUnsavedChanges || PromptEditor.HasUnsavedEdits || ServerSettings.HasUnsavedChanges;
+    public bool HasUnsavedChanges => Form.HasUnsavedChanges || ServerSettings.HasUnsavedChanges;
 
-    public async Task<bool> ConfirmLeaveAsync()
-    {
-        if (!await Form.ConfirmDiscardAsync()) return false;
-        return await PromptEditor.ConfirmLeaveAsync();
-    }
+    public Task<bool> ConfirmLeaveAsync() => Form.ConfirmDiscardAsync();
 
     private readonly MeetingAssistant.Core.Services.DeviceAuthService _auth;
     private readonly StartupTaskService _startupTaskService;
@@ -187,7 +183,6 @@ public sealed partial class SettingsPage : Page, IConfirmNavigation
         AccountPanel.Visibility = index == 0 ? Visibility.Visible : Visibility.Collapsed;
         MachinePanel.Visibility = index == 1 ? Visibility.Visible : Visibility.Collapsed;
         ServerPanel.Visibility = index == 2 ? Visibility.Visible : Visibility.Collapsed;
-        PromptsPanel.Visibility = index == 3 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void ShowError(Exception exception)
