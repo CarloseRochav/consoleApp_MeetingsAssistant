@@ -55,6 +55,11 @@ internal static class ServiceRegistration
         services.AddSingleton<MeetingHistoryService>();
         services.AddSingleton<MeetingCostsService>();
         services.AddSingleton<PromptLibraryService>();
+        services.AddSingleton(provider => new UserLoginService(
+            provider.GetRequiredService<IDevLogApi>(), provider.GetRequiredService<DeviceAuthService>()));
+        services.AddSingleton<PromptAdminService>();
+        services.AddSingleton<VideoLibraryService>();
+        services.AddSingleton<ISignedDownloader>(_ => new SignedDownloader(new HttpClient { Timeout = TimeSpan.FromSeconds(60) }));
         services.AddSingleton<ServerSettingsService>();
         services.AddSingleton<ConversationTypesService>();
         return services;
@@ -120,6 +125,7 @@ internal static class ServiceRegistration
         services.AddTransient<RecordViewModel>();
         services.AddTransient<HistoryViewModel>();
         services.AddTransient<CostViewModel>();
+        services.AddTransient<VideosViewModel>();
         services.AddTransient<PromptEditorViewModel>();
         services.AddTransient<ServerSettingsViewModel>();
         services.AddSingleton<MainWindow>();

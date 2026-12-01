@@ -9,26 +9,15 @@
     mc:Ignorable="d">
 
     <!--
-        Editor de prompts, dentro de Configuración. Tiene su propio ViewModel:
-        el resto de SettingsPage es code-behind con un único botón Guardar, y
-        los prompts se guardan aparte, versión por versión.
+        El editor de un prompt, en la página Prompts (que tiene la lista). Cada
+        guardado es una versión nueva.
     -->
     <StackPanel Spacing="12">
         <TextBlock Text="{Binding StorageHint}"
                    TextWrapping="Wrap"
                    Opacity="0.75" />
 
-        <!--
-            Sin binding en SelectedItem a propósito: con TwoWay el cambio ya
-            llegó al ViewModel (y borró el editor) antes de poder preguntar si
-            hay cambios sin guardar. La selección la maneja el code-behind, y
-            también ItemsSource, para que los ítems existan antes de elegir uno.
-        -->
-        <ComboBox x:Name="PromptCombo"
-                  Header="Prompt"
-                  DisplayMemberPath="DisplayName"
-                  SelectionChanged="PromptCombo_SelectionChanged"
-                  HorizontalAlignment="Stretch" />
+        <TextBlock Text="{Binding SelectedPromptName}" Style="{StaticResource SectionTitleStyle}" TextWrapping="Wrap" />
         <TextBlock Text="{Binding SelectedPromptDescription}"
                    TextWrapping="Wrap"
                    Opacity="0.8" />
@@ -44,11 +33,12 @@
 
         <TextBox Header="Prompt text"
                  Text="{Binding EditorText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                 IsReadOnly="{Binding IsReadOnly}"
                  AcceptsReturn="True"
                  TextWrapping="Wrap"
                  FontFamily="Consolas"
                  FontSize="13"
-                 Height="360"
+                 Height="320"
                  ScrollViewer.VerticalScrollBarVisibility="Auto"
                  IsSpellCheckEnabled="False" />
         <TextBlock Text="{Binding DirtyHint}"

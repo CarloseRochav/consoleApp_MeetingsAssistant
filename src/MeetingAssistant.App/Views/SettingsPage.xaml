@@ -19,7 +19,6 @@
             <SelectorBarItem Text="Account" IsSelected="True" />
             <SelectorBarItem Text="This machine" />
             <SelectorBarItem Text="Server" />
-            <SelectorBarItem Text="Prompts" />
         </SelectorBar>
 
         <ScrollViewer Grid.Row="2">
@@ -56,11 +55,6 @@
                 <StackPanel x:Name="ServerPanel" Spacing="12" Visibility="Collapsed">
                     <TextBlock Style="{StaticResource SectionTitleStyle}" Text="On the server" />
                     <views:ServerSettingsPanel x:Name="ServerSettings" />
-                </StackPanel>
-
-                <StackPanel x:Name="PromptsPanel" Spacing="12" Visibility="Collapsed">
-                    <TextBlock Style="{StaticResource SectionTitleStyle}" Text="Prompts" />
-                    <views:PromptEditorPanel x:Name="PromptEditor" />
                 </StackPanel>
             </Grid>
         </ScrollViewer>

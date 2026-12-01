@@ -1,0 +1,83 @@
+<UserControl
+    x:Class="MeetingAssistant.App.Views.VideoPlayer"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d">
+
+    <!--
+        Barra propia: la de Windows no puede mostrar la hoja de miniaturas. En
+        pantalla completa se usa la de Windows (sin miniaturas).
+    -->
+    <Grid RowSpacing="8">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <Border Background="Black" CornerRadius="8">
+            <Grid>
+                <MediaPlayerElement x:Name="Media" AreTransportControlsEnabled="False" Stretch="Uniform" />
+                <ProgressRing x:Name="Busy" Width="40" Height="40" IsActive="False" />
+                <Border x:Name="Preview"
+                        Background="{ThemeResource RailPanelBrush}"
+                        CornerRadius="6"
+                        Padding="4"
+                        HorizontalAlignment="Left"
+                        VerticalAlignment="Bottom"
+                        Margin="0,0,0,8"
+                        IsHitTestVisible="False"
+                        Visibility="Collapsed">
+                    <StackPanel Spacing="2">
+                        <Image x:Name="PreviewImage" Stretch="Uniform" MaxWidth="240" MaxHeight="180" />
+                        <TextBlock x:Name="PreviewTime" Foreground="White" FontSize="12" HorizontalAlignment="Center" />
+                    </StackPanel>
+                    <Border.RenderTransform>
+                        <TranslateTransform x:Name="PreviewOffset" />
+                    </Border.RenderTransform>
+                </Border>
+            </Grid>
+        </Border>
+
+        <Slider x:Name="Timeline"
+                Grid.Row="1"
+                Minimum="0"
+                Maximum="1"
+                StepFrequency="0.1"
+                IsThumbToolTipEnabled="False"
+                IsEnabled="False"
+                ValueChanged="Timeline_ValueChanged"
+                AutomationProperties.Name="Video position" />
+
+        <Grid Grid.Row="2" ColumnSpacing="8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button x:Name="PlayButton" Click="Play_Click" IsEnabled="False" AutomationProperties.Name="Play or pause">
+                    <FontIcon x:Name="PlayIcon" Glyph="&#xE768;" FontFamily="Segoe Fluent Icons" FontSize="16" />
+                </Button>
+                <Button x:Name="BackButton" Content="-10 s" Click="Back_Click" IsEnabled="False" AutomationProperties.Name="Back 10 seconds" />
+                <Button x:Name="ForwardButton" Content="+10 s" Click="Forward_Click" IsEnabled="False" AutomationProperties.Name="Forward 10 seconds" />
+                <TextBlock x:Name="TimeText" VerticalAlignment="Center" Text="0:00 / 0:00" />
+            </StackPanel>
+            <TextBlock x:Name="MessageText"
+                       Grid.Column="1"
+                       Style="{StaticResource CaptionTextStyle}"
+                       VerticalAlignment="Center"
+                       AutomationProperties.LiveSetting="Polite" />
+            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8">
+                <Button x:Name="RetryButton" Content="Try again" Click="Retry_Click" Visibility="Collapsed" />
+                <FontIcon Glyph="&#xE767;" FontFamily="Segoe Fluent Icons" FontSize="16" />
+                <Slider x:Name="VolumeSlider" Width="100" Minimum="0" Maximum="100" Value="100" VerticalAlignment="Center" ValueChanged="Volume_ValueChanged" AutomationProperties.Name="Volume" />
+                <Button x:Name="FullButton" Click="Full_Click" IsEnabled="False" AutomationProperties.Name="Full screen">
+                    <FontIcon Glyph="&#xE740;" FontFamily="Segoe Fluent Icons" FontSize="16" />
+                </Button>
+            </StackPanel>
+        </Grid>
+    </Grid>
+</UserControl>

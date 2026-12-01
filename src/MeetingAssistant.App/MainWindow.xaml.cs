@@ -74,6 +74,8 @@ public sealed partial class MainWindow : Window
         {
             "record" => typeof(RecordPage),
             "history" => typeof(HistoryPage),
+            "videos" => typeof(VideosPage),
+            "prompts" => typeof(PromptsPage),
             "costs" => typeof(CostPage),
             "settings" => typeof(SettingsPage),
             _ => typeof(RecordPage)
@@ -95,6 +97,8 @@ public sealed partial class MainWindow : Window
                 RadioButton current = _currentTag switch
                 {
                     "history" => HistoryNav,
+                    "videos" => VideosNav,
+                    "prompts" => PromptsNav,
                     "costs" => CostsNav,
                     "settings" => SettingsNav,
                     _ => RecordNav
