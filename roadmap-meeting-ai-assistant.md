@@ -2927,8 +2927,16 @@ La 1.0.5.0 quedó instalada en la PC del dueño el 2026-11-30 ("works well"). De
 - **1.0.6.0 publicada el 2026-11-30** (con el sí del dueño), en `releases` de `stdlufg4cy7mlatesowner`:
   los cuatro archivos contestan 200, el `.msix` bajado es idéntico (SHA-256), sin firma 409, listar 403, y
   el enlace de actualizaciones es el mismo de la 1.0.5.0.
-- **Falta, del dueño:** correr el comando de `artifacts\release\1.0.6.0\install-command.txt` en esta PC
-  (tiene la 1.0.5.1 de prueba) y en las demás máquinas.
+- **Instalada en la PC del dueño (CHARLIE) el 2026-11-30** con el comando publicado; el dueño: "works".
+  Windows la da por sana y su origen de actualizaciones es la cuenta nueva. El primer intento falló con
+  `0x80073D02` porque la app seguía en la bandeja. **Sin dato:** el log no tenía un arranque de la 1.0.6.0
+  (revisado a las 23:59), y una actualización que llegue sola.
+- **Para la próxima versión (2026-12-01, sin publicar):** `Install.ps1` avisa si la app está abierta, sin
+  cerrarla; y generar con un prompt que la reunión ya usó pide confirmación (cada reporte se cobra).
+  Probado: `Install.ps1` con un proceso falso del mismo nombre, abierto y cerrado. **Sin probar:** la
+  confirmación en la app real.
+- **Falta, del dueño:** correr el comando de `artifacts\release\1.0.6.0\install-command.txt` en las demás
+  máquinas.
 
 ### Consecuencias de Container Apps para el paso A
 

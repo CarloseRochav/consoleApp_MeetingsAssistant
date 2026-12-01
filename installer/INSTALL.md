@@ -89,6 +89,7 @@ registration, which has the same identity. Data in
 | Symptom | Likely cause | What to do |
 | --- | --- | --- |
 | The install command fails with an authorization error | The SAS link expired or its access policy was replaced | Publish again (section 0): it prints a new command |
+| "Meeting Assistant esta abierta" (`0x80073D02` up to 1.0.6.0) | The app is still running in the tray | Right-click its tray icon, **Exit**, and run the command again |
 | "No se pudo confiar el certificado" | The administrator prompt was cancelled | Run the command again and approve the prompt |
 | `0x800711C7` or the app blocked on start | Smart App Control | Machine-specific; not solved by the installer |
 | Sign-in says the session was closed by the server | That machine's device was revoked | Sign in again: it gets a new device |
