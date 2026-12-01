@@ -25,6 +25,17 @@ param(
 $ErrorActionPreference = 'Stop'
 $packageName = '962A0BC5-A1BC-432A-8A38-55011BFE3EE0'
 
+# --- 0. La app cerrada --------------------------------------------------------
+# Abierta (tambien en la bandeja), Windows no puede reemplazarla y falla con
+# 0x80073D02. No se cierra a la fuerza: podria estar grabando.
+if (Get-Process -Name MeetingAssistant.App -ErrorAction SilentlyContinue) {
+    Write-Host ''
+    Write-Host 'Meeting Assistant esta abierta, y asi no se puede instalar. No se cambio nada.'
+    Write-Host 'Cerrar la ventana no alcanza: en la bandeja, junto al reloj, clic derecho en su icono y Exit.'
+    Write-Host 'Despues corre el comando otra vez.'
+    exit 1
+}
+
 # --- 1. Certificado -----------------------------------------------------------
 $certificatePath = Join-Path $env:TEMP 'MeetingAssistant.cer'
 Invoke-WebRequest $CertificateUri -OutFile $certificatePath

@@ -84,6 +84,27 @@ public sealed partial class HistoryPage : Page
     }
 
     /// <summary>
+    /// Cada reporte se cobra: con un prompt que esta reunión ya usó se pregunta antes (decisión del
+    /// dueño, 2026-12-01).
+    /// </summary>
+    private async void Generate_Click(object sender, RoutedEventArgs e)
+    {
+        if (ViewModel.SelectedPrompt is not { } choice || ViewModel.SelectedSession is not { } session || !ViewModel.CanRegenerate) return;
+        if (choice.AlreadyUsed)
+        {
+            bool confirmed = await ConfirmDialog.ShowAsync(XamlRoot, ActualTheme, "Generate it again?",
+                $"This meeting already has a report with \"{choice.Entry.DisplayName}\". Another one costs one more LLM call; the previous report stays.",
+                "Generate again");
+            if (!confirmed) return;
+
+            // Mientras el diálogo estuvo abierto la selección pudo cambiar: sólo se encola lo que se confirmó.
+            if (ViewModel.SelectedSession?.SessionId != session.SessionId || ViewModel.SelectedPrompt?.Entry.PromptId != choice.Entry.PromptId) return;
+        }
+
+        if (ViewModel.RegenerateReportCommand.CanExecute(null)) ViewModel.RegenerateReportCommand.Execute(null);
+    }
+
+    /// <summary>
     /// La visibilidad se resuelve en code-behind, no con bindings a
     /// <c>bool</c>. WinUI no convierte <c>bool</c> a <c>Visibility</c> en un
     /// <c>{Binding}</c> clásico, y el proyecto ya resuelve esto así en
