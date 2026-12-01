@@ -2938,7 +2938,7 @@ La 1.0.5.0 quedó instalada en la PC del dueño el 2026-11-30 ("works well"). De
 - **Falta, del dueño:** correr el comando de `artifacts\release\1.0.6.0\install-command.txt` en las demás
   máquinas.
 
-### Escritorio 1.0.7.0 (armada 2026-12-01, rama `release-1.0.7`; sin publicar)
+### Escritorio 1.0.7.0 (armada y publicada 2026-12-01; falta instalarla)
 
 - **Qué trae sobre la 1.0.6.0:** lo del PR #12 (fusionado el 2026-12-01, `957c7e5`): confirmar antes de
   repetir un prompt, y `Install.ps1` que pide cerrar la app. Nada más cambia.
@@ -2947,9 +2947,13 @@ La 1.0.5.0 quedó instalada en la PC del dueño el 2026-11-30 ("works well"). De
   proveedor, 118.0 MB. La dirección del paquete es la del stamp `owner` (401 sin token). Compilación Debug
   con warnings como errores; los 10 autotests offline de la CI: 246 comprobaciones, 0 fallas.
 - **Sin probar:** el paquete 1.0.7.0 instalado.
-- **Falta, del dueño:** publicarla (aprobación aparte), y recién entonces pasar `installer/INSTALL.md` a
-  1.0.7.0 e instalarla en cada máquina. La PC del dueño (1.0.6.0) debería actualizarse sola: sería la
-  primera actualización vista por el enlace nuevo.
+- **Publicada el 2026-12-01** (con el sí del dueño; PR #13, `a76a2fe`), en `releases` de
+  `stdlufg4cy7mlatesowner`: los cuatro archivos contestan 200 y son idénticos a los armados (SHA-256, el
+  `.appinstaller` también), el `.appinstaller` nombra la 1.0.7.0, sin firma 409, listar 403, y el comando de
+  instalación es el mismo de la 1.0.6.0.
+- **Falta, del dueño:** ver si su PC (1.0.6.0) se actualiza sola, sería la primera vista por el enlace
+  nuevo; y correr el comando de `artifacts\release\1.0.7.0\install-command.txt` en las demás máquinas
+  (`installer/INSTALL.md`).
 ### Consecuencias de Container Apps para el paso A
 
 - **Arranque en frío:** Container Apps puede escalar a cero sin uso, así que la
