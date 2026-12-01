@@ -39,7 +39,9 @@ Core/Services        → pure orchestration over those interfaces:
                        revoked), MeetingUploadQueue (the phone's pipeline:
                        job, blocks with resume, confirm, follow, report → vault),
                        MeetingRecorder (capture → 16 kHz → queue), and the
-                       history / costs / prompts / server-settings services
+                       history / costs / prompts / server-settings / videos services,
+                       UserLoginService (the user's login in memory, 15 min, for what a
+                       device token cannot do: conversation types, shared prompts)
 Infrastructure       → Api/ (DevLogApiClient, AzureBlockUploader,
                        LocalRecordingApiServer), Audio/ (capture,
                        UploadAudioConverter), Storage/ (vault Markdown, JSON
@@ -79,7 +81,7 @@ never merge it or keep building it.
 - Offline self-tests (CI runs them; no network, fake transport): `--verify-api-client`,
   `--verify-block-upload`, `--verify-wav-convert`, `--verify-device-auth`,
   `--verify-upload-queue` (also runs the real background loop),
-  `--verify-api-services`, `--verify-settings-config`, `--verify-release`.
+  `--verify-api-services`, `--verify-videos`, `--verify-settings-config`, `--verify-release`.
   `--verify-long-audio [min]` is offline but writes hundreds of MB (not in CI);
   `--verify-capture [s]` records with the real devices and uploads nothing.
 - Against the REAL DevLog API: `--api-signin <user>` gives the harness its own
@@ -156,6 +158,8 @@ console that launches it (the shell broker activates it). The
   just reading the code). If something blocks the real test (e.g.
   Developer Mode disabled, a missing value), say so and stop — don't
   silently substitute a mock.
+- Build every `ContentDialog` in code (`Views/Dialogs.cs`), never in `Page.Resources`:
+  there it dims the window and is not drawn (Windows App SDK 2.3.1, 2026-11-30).
 - No emojis in headers/callouts of the `.md` files generated for
   Obsidian.
 - Any new network surface requires explicit authentication, even

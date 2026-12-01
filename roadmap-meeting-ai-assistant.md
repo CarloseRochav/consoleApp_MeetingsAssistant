@@ -2888,9 +2888,34 @@ vieja de la API, arreglada en el PR #8 del 2026-11-26) y borrar la base vieja `n
   de `stdlufg4cy7mlatesowner`, la cuenta nueva. Comprobado con el enlace: los cuatro archivos contestan
   200 y el `.msix` bajado es idéntico al armado (SHA-256); sin firma 409, listar y escribir 403. La
   directiva vence el 2028-11-30.
-- **Falta, del dueño:** instalar en cada máquina (`installer/INSTALL.md`) y probar el selector de tipo de conversación en la app
+- **Al día con el servidor (2026-11-30, sin sesión):** las 16 rutas que usa el escritorio existen en la API
+  desplegada (`dc54199`; 15 contestan 401 sin token y `Auth/Login` 405 a un GET; una ruta inventada, 404), y
+  los campos que manda y lee coinciden con sus modelos. Ni la API ni el worker tienen código sin desplegar.
+  **Sin probar:** llamadas con sesión.
+- **Falta, del dueño (para después, decisión del 2026-11-30):** instalar en cada máquina (`installer/INSTALL.md`) y probar el selector de tipo de conversación en la app
   real. **Sin probar:** la 1.0.5.0 instalada, y si algún ajuste guardado en una máquina tapa la dirección.
 - **Después de instalar en todas:** borrar `neondb`, y entonces quitar `--migrate-to-devlog` y Npgsql.
+
+### Escritorio 1.0.6: Prompts, Videos y procesar otra vez (2026-11-30, rama `desktop-1.0.6`)
+
+La 1.0.5.0 quedó instalada en la PC del dueño el 2026-11-30 ("works well"). Decisiones en `decision-log.md`.
+
+- **«Extract again» no se veía: causa probada.** El dueño vio la ventana oscurecerse sin diálogo.
+  Reproducido en una app aparte (mismo Windows App SDK 2.3.1, mismo tema): un `ContentDialog`
+  declarado en `Page.Resources` abre el fondo y no se dibuja; con `DefaultContentDialogStyle` tampoco;
+  armado en código sí. Venía de `7abb254` (2026-11-16). Todos los diálogos se arman en código.
+- **Procesar otra vez, en la página:** desplegable del catálogo en la reunión, que marca los prompts ya
+  usados y no deja encolar dos veces lo mismo; el estado se ve ahí y el reporte nuevo aparece solo. Si
+  los prompts no cargan, la lista de reuniones se ve igual.
+- **Prompts es una página** (salió de Configuración): catálogo, versiones propias y, para un admin con
+  su contraseña, crear / renombrar / archivar / restaurar tipos y el texto compartido.
+- **Error corregido:** el escritorio mostraba como vigente una edición hecha sobre un original más
+  viejo, que el worker y la web ya ignoran (`base_version`). Ahora se marca como vieja.
+- **Videos:** espacio usado, lista, reproductor (renueva el enlace de 15 min sin perder la posición),
+  miniaturas al mover la línea de tiempo, borrar con confirmación.
+- **Comprobado sin red:** compila con warnings como errores; autotests de la CI, con el nuevo
+  `--verify-videos`. **Sin probar todavía:** la app real (páginas, diálogos, reproducción, miniaturas,
+  una re-extracción, escribir un tipo).
 
 ### Consecuencias de Container Apps para el paso A
 
