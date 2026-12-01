@@ -2918,12 +2918,17 @@ La 1.0.5.0 quedó instalada en la PC del dueño el 2026-11-30 ("works well"). De
 - **En la app real (2026-11-30, paquete firmado de prueba 1.0.5.1 en la PC del dueño):** arranca, el
   dispositivo sigue válido y el log queda sin errores. Tres re-extracciones de verdad, con su `.md` en el
   vault (log): trabajo 58 (sesión 63, reporte 62), 59 y 60 (sesión 66, reportes 63 y 64). El dueño dio el
-  "go". **Sin dato de qué más revisó:** videos (reproducir, miniaturas, renovación del enlace pasados 15
-  min), borrar, la contraseña y escribir un tipo, tema claro y oscuro.
+  "go" y, a "¿funcionaron?" sobre la lista sin confirmar (en particular un video y el diálogo de la
+  contraseña), contestó "yes" (2026-11-30). **Sin medir:** la renovación del enlace pasados 15 min, borrar
+  un video, escribir un tipo y los dos temas no tienen dato propio.
 - **Visual Studio:** la solución compilaba la app como x86 en `Release | Any CPU` y en x86, y fallaba con
   `NETSDK1032` (era la configuración activa del dueño); ahora va a x64 y la app se despliega en todas. Las
   cuatro que se probaron compilan por línea de comandos; F5 en Visual Studio sin probar.
-- **Falta:** publicar la 1.0.6.0 (aprobación aparte) e instalarla con su comando.
+- **1.0.6.0 publicada el 2026-11-30** (con el sí del dueño), en `releases` de `stdlufg4cy7mlatesowner`:
+  los cuatro archivos contestan 200, el `.msix` bajado es idéntico (SHA-256), sin firma 409, listar 403, y
+  el enlace de actualizaciones es el mismo de la 1.0.5.0.
+- **Falta, del dueño:** correr el comando de `artifacts\release\1.0.6.0\install-command.txt` en esta PC
+  (tiene la 1.0.5.1 de prueba) y en las demás máquinas.
 
 ### Consecuencias de Container Apps para el paso A
 
