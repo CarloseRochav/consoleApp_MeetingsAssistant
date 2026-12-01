@@ -99,17 +99,22 @@ public sealed class DevLogApiClient : IDevLogApi
     public async Task<ApiResult<IReadOnlyList<ApiCostRow>>> GetCostsAsync(string deviceToken, int option, CancellationToken cancellationToken = default) =>
         AsReadOnly(await PostAsync<List<ApiCostRow>>("Meetings/Select_Costs", new { option }, deviceToken, cancellationToken));
 
-    public async Task<ApiResult<IReadOnlyList<CatalogPrompt>>> GetPromptCatalogAsync(string deviceToken, CancellationToken cancellationToken = default) =>
-        AsReadOnly(await PostAsync<List<CatalogPrompt>>("Meetings/Select_Prompt_Catalog", new { option = 0 }, deviceToken, cancellationToken));
+    public async Task<ApiResult<IReadOnlyList<CatalogPrompt>>> GetPromptCatalogAsync(string deviceToken, int option = 0, CancellationToken cancellationToken = default) =>
+        AsReadOnly(await PostAsync<List<CatalogPrompt>>("Meetings/Select_Prompt_Catalog", new { option }, deviceToken, cancellationToken));
+
+    public Task<ApiResult<CatalogPrompt>> WritePromptTypeAsync(
+        string userToken, int option, string? promptId, string? name, string? description, string? systemPrompt, CancellationToken cancellationToken = default) =>
+        PostAsync<CatalogPrompt>("Meetings/InsertUpdate_Prompt_Catalog",
+            new { option, prompt_id = promptId, name, description, system_prompt = systemPrompt }, userToken, cancellationToken);
 
     public async Task<ApiResult<IReadOnlyList<PromptVersionRow>>> GetPromptVersionsAsync(string deviceToken, int option, CancellationToken cancellationToken = default) =>
         AsReadOnly(await PostAsync<List<PromptVersionRow>>("Meetings/Select_Prompt_Versions", new { option }, deviceToken, cancellationToken));
 
     public async Task<ApiResult<long>> InsertPromptVersionAsync(
-        string deviceToken, string promptId, string baseVersion, string? version, string? systemPrompt, string? note, CancellationToken cancellationToken = default) =>
+        string token, string promptId, string baseVersion, string? version, string? systemPrompt, string? note, bool shared = false, CancellationToken cancellationToken = default) =>
         await PostAsync<IdResult>("Meetings/Insert_Prompt_Versions",
-            new { shared = false, prompt_id = promptId, base_version = baseVersion, version, system_prompt = systemPrompt, note },
-            deviceToken, cancellationToken) switch
+            new { shared, prompt_id = promptId, base_version = baseVersion, version, system_prompt = systemPrompt, note },
+            token, cancellationToken) switch
         {
             ApiResult<IdResult>.Success success => new ApiResult<long>.Success(success.Value.Id),
             ApiResult<IdResult>.Failure failure => new ApiResult<long>.Failure(failure.Error),
@@ -131,6 +136,26 @@ public sealed class DevLogApiClient : IDevLogApi
 
     public Task<ApiResult<AudioLink>> GetAudioLinkAsync(string deviceToken, long idSession, CancellationToken cancellationToken = default) =>
         PostAsync<AudioLink>("Meetings/Select_Audio_Link", new { idSession }, deviceToken, cancellationToken);
+
+    public async Task<ApiResult<IReadOnlyList<VideoRow>>> GetVideosAsync(string deviceToken, int limit, CancellationToken cancellationToken = default) =>
+        AsReadOnly(await PostAsync<List<VideoRow>>("Videos/Select_Videos", new { option = 0, limit }, deviceToken, cancellationToken));
+
+    public Task<ApiResult<VideoUsage>> GetVideoUsageAsync(string deviceToken, CancellationToken cancellationToken = default) =>
+        PostAsync<VideoUsage>("Videos/Select_Video_Usage", new { }, deviceToken, cancellationToken);
+
+    public Task<ApiResult<VideoLink>> GetVideoLinkAsync(string deviceToken, long idVideo, CancellationToken cancellationToken = default) =>
+        PostAsync<VideoLink>("Videos/Select_Video_Link", new { idVideo }, deviceToken, cancellationToken);
+
+    public Task<ApiResult<VideoThumbsLink>> GetVideoThumbsLinkAsync(string deviceToken, long idVideo, CancellationToken cancellationToken = default) =>
+        PostAsync<VideoThumbsLink>("Videos/Select_Video_Thumbs_Link", new { idVideo }, deviceToken, cancellationToken);
+
+    public async Task<ApiResult<long>> DeleteVideoAsync(string deviceToken, long idVideo, CancellationToken cancellationToken = default) =>
+        await PostAsync<IdResult>("Videos/InsertUpdate_Videos", new { option = 2, idVideo }, deviceToken, cancellationToken) switch
+        {
+            ApiResult<IdResult>.Success success => new ApiResult<long>.Success(success.Value.Id),
+            ApiResult<IdResult>.Failure failure => new ApiResult<long>.Failure(failure.Error),
+            _ => throw new InvalidOperationException()
+        };
 
     private Task<ApiResult<T>> PostAsync<T>(string path, object body, string? token, CancellationToken cancellationToken)
     {

@@ -54,17 +54,24 @@ public interface IDevLogApi
     /// <summary>Meetings/Select_Costs: opción 0 = totales (siempre una fila), 1 = por mes UTC.</summary>
     Task<ApiResult<IReadOnlyList<ApiCostRow>>> GetCostsAsync(string deviceToken, int option, CancellationToken cancellationToken = default);
 
-    /// <summary>Meetings/Select_Prompt_Catalog opción 0: los prompts del código, como los corre el worker.</summary>
-    Task<ApiResult<IReadOnlyList<CatalogPrompt>>> GetPromptCatalogAsync(string deviceToken, CancellationToken cancellationToken = default);
+    /// <summary>Meetings/Select_Prompt_Catalog: opción 0 = los vivos, 2 = todos (con los archivados).</summary>
+    Task<ApiResult<IReadOnlyList<CatalogPrompt>>> GetPromptCatalogAsync(string deviceToken, int option = 0, CancellationToken cancellationToken = default);
 
-    /// <summary>Meetings/Select_Prompt_Versions: 2 = las que valen para mí (las mías sobre la base), 3 = las mías.</summary>
+    /// <summary>
+    /// Meetings/InsertUpdate_Prompt_Catalog, con el token del LOGIN de un admin (un token de dispositivo
+    /// recibe 403): 0 = crear, 1 = renombrar y describir, 2 = archivar, 3 = restaurar.
+    /// </summary>
+    Task<ApiResult<CatalogPrompt>> WritePromptTypeAsync(string userToken, int option, string? promptId, string? name, string? description, string? systemPrompt, CancellationToken cancellationToken = default);
+
+    /// <summary>Meetings/Select_Prompt_Versions: 0 = las compartidas, 2 = las que valen para mí (las mías sobre la base), 3 = las mías.</summary>
     Task<ApiResult<IReadOnlyList<PromptVersionRow>>> GetPromptVersionsAsync(string deviceToken, int option, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Meetings/Insert_Prompt_Versions en MI capa (nunca la compartida desde el escritorio).
+    /// Meetings/Insert_Prompt_Versions en MI capa, o con <paramref name="shared"/> en la compartida (sólo
+    /// un admin, con el token de su login: cambia el prompt de todos los que no tienen uno propio).
     /// <paramref name="version"/> y <paramref name="systemPrompt"/> null = vuelta al original. 409 = esa versión existe.
     /// </summary>
-    Task<ApiResult<long>> InsertPromptVersionAsync(string deviceToken, string promptId, string baseVersion, string? version, string? systemPrompt, string? note, CancellationToken cancellationToken = default);
+    Task<ApiResult<long>> InsertPromptVersionAsync(string token, string promptId, string baseVersion, string? version, string? systemPrompt, string? note, bool shared = false, CancellationToken cancellationToken = default);
 
     /// <summary>Meetings/Select_Settings: 0 base, 1 mías, 2 las que valen.</summary>
     Task<ApiResult<IReadOnlyList<ApiSetting>>> GetSettingsAsync(string deviceToken, int option, CancellationToken cancellationToken = default);
@@ -74,6 +81,28 @@ public interface IDevLogApi
 
     /// <summary>Meetings/Select_Audio_Link: enlace de escucha de 15 minutos; 404 si no hay audio archivado.</summary>
     Task<ApiResult<AudioLink>> GetAudioLinkAsync(string deviceToken, long idSession, CancellationToken cancellationToken = default);
+
+    /// <summary>Videos/Select_Videos opción 0: mis videos, el más nuevo primero (límite 1-200).</summary>
+    Task<ApiResult<IReadOnlyList<VideoRow>>> GetVideosAsync(string deviceToken, int limit, CancellationToken cancellationToken = default);
+
+    /// <summary>Videos/Select_Video_Usage: lo usado, lo reservado y el límite.</summary>
+    Task<ApiResult<VideoUsage>> GetVideoUsageAsync(string deviceToken, CancellationToken cancellationToken = default);
+
+    /// <summary>Videos/Select_Video_Link: enlace de lectura de 15 minutos; 404 si no es mío, 409 si todavía sube.</summary>
+    Task<ApiResult<VideoLink>> GetVideoLinkAsync(string deviceToken, long idVideo, CancellationToken cancellationToken = default);
+
+    /// <summary>Videos/Select_Video_Thumbs_Link: la hoja de miniaturas y su cuadrícula; 404 si no tiene.</summary>
+    Task<ApiResult<VideoThumbsLink>> GetVideoThumbsLinkAsync(string deviceToken, long idVideo, CancellationToken cancellationToken = default);
+
+    /// <summary>Videos/InsertUpdate_Videos opción 2: borra el archivo y la fila, para siempre.</summary>
+    Task<ApiResult<long>> DeleteVideoAsync(string deviceToken, long idVideo, CancellationToken cancellationToken = default);
+}
+
+/// <summary>Baja a memoria un archivo chico por un enlace firmado. El enlace nunca aparece en un error.</summary>
+public interface ISignedDownloader
+{
+    /// <summary>Null si no se pudo, o si pasa de <paramref name="maxBytes"/>.</summary>
+    Task<byte[]?> DownloadAsync(string url, int maxBytes, CancellationToken cancellationToken = default);
 }
 
 /// <summary>Dónde se guarda el dispositivo de esta máquina (Windows: DPAPI, atado a este usuario).</summary>

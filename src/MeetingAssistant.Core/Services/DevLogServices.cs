@@ -139,7 +139,10 @@ public sealed record PromptEntry(CatalogPrompt Catalog, PromptVersionRow? InEffe
     /// Un nombre para la próxima edición propia, p. ej. "v1-mine-3". El mismo esquema que el
     /// teléfono, que escribe en la misma capa: así no chocan por nombre.
     /// </summary>
-    public string SuggestedVersion() => $"{Catalog.Version}-mine-{Own.Count(row => !row.IsRevert) + 1}";
+    public string SuggestedVersion(bool shared = false) => $"{Catalog.Version}-{(shared ? "shared" : "mine")}-{Own.Count(row => !row.IsRevert) + 1}";
+
+    /// <summary>Hecha sobre un original más viejo: el worker ya no la usa. Para usarla, se carga y se guarda de nuevo.</summary>
+    public bool IsOutdated(PromptVersionRow row) => !string.Equals(row.BaseVersion, Catalog.Version, StringComparison.Ordinal);
 
     public override string ToString() => $"PromptEntry(promptId={PromptId}, version={Version})";
 }
@@ -148,25 +151,45 @@ public sealed record PromptSaveResult(bool Saved, string Message);
 
 /// <summary>
 /// Los prompts del código (Meetings/Select_Prompt_Catalog, los publica el worker) y las ediciones
-/// propias (Select_Prompt_Versions, Insert_Prompt_Versions). El escritorio escribe sólo la capa del
-/// usuario, nunca la compartida (como el teléfono).
+/// propias (Select_Prompt_Versions, Insert_Prompt_Versions). Este servicio escribe sólo la capa del
+/// usuario, con el token del dispositivo; la compartida la escribe un admin por <see cref="PromptAdminService"/>.
 /// </summary>
 public sealed class PromptLibraryService(IDevLogApi api, DeviceAuthService auth)
 {
+    private const int Shared = 0;
     private const int Effective = 2;
     private const int Mine = 3;
+    private const int LiveCatalog = 0;
+    private const int WholeCatalog = 2;
 
-    public async Task<IReadOnlyList<PromptEntry>> LoadAsync(CancellationToken cancellationToken = default)
+    /// <summary>Lo que vale para mí. Con <paramref name="includeArchived"/>, también los tipos archivados.</summary>
+    public async Task<IReadOnlyList<PromptEntry>> LoadAsync(bool includeArchived = false, CancellationToken cancellationToken = default)
     {
-        IReadOnlyList<CatalogPrompt> catalog = await auth.CallAsync(token => api.GetPromptCatalogAsync(token, cancellationToken));
+        IReadOnlyList<CatalogPrompt> catalog = await LoadCatalogAsync(includeArchived, cancellationToken);
         IReadOnlyList<PromptVersionRow> effective = await auth.CallAsync(token => api.GetPromptVersionsAsync(token, Effective, cancellationToken));
         IReadOnlyList<PromptVersionRow> own = await auth.CallAsync(token => api.GetPromptVersionsAsync(token, Mine, cancellationToken));
 
-        return catalog
-            .OrderBy(prompt => (string.IsNullOrWhiteSpace(prompt.Name) ? prompt.PromptId : prompt.Name).ToLowerInvariant())
+        return Entries(catalog, effective, own);
+    }
+
+    /// <summary>La capa compartida sola: lo que vale para quien no tiene ediciones propias.</summary>
+    public async Task<IReadOnlyList<PromptEntry>> LoadSharedAsync(bool includeArchived = false, CancellationToken cancellationToken = default)
+    {
+        IReadOnlyList<CatalogPrompt> catalog = await LoadCatalogAsync(includeArchived, cancellationToken);
+        IReadOnlyList<PromptVersionRow> shared = await auth.CallAsync(token => api.GetPromptVersionsAsync(token, Shared, cancellationToken));
+        return Entries(catalog, shared, shared);
+    }
+
+    private Task<IReadOnlyList<CatalogPrompt>> LoadCatalogAsync(bool includeArchived, CancellationToken cancellationToken) =>
+        auth.CallAsync(token => api.GetPromptCatalogAsync(token, includeArchived ? WholeCatalog : LiveCatalog, cancellationToken));
+
+    /// <summary>Los del código primero, después los tipos de conversación; cada grupo por nombre.</summary>
+    private static List<PromptEntry> Entries(IReadOnlyList<CatalogPrompt> catalog, IReadOnlyList<PromptVersionRow> effective, IReadOnlyList<PromptVersionRow> own) =>
+        catalog
+            .OrderBy(prompt => prompt.IsCustom)
+            .ThenBy(prompt => (string.IsNullOrWhiteSpace(prompt.Name) ? prompt.PromptId : prompt.Name).ToLowerInvariant())
             .Select(prompt => EntryOf(prompt, effective, own))
             .ToList();
-    }
 
     public async Task<PromptSaveResult> SaveAsync(PromptEntry entry, string version, string text, string? note, CancellationToken cancellationToken = default)
     {
@@ -174,26 +197,30 @@ public sealed class PromptLibraryService(IDevLogApi api, DeviceAuthService auth)
         if (name.Length == 0) return new PromptSaveResult(false, "Give this version a name.");
         if (string.IsNullOrWhiteSpace(text)) return new PromptSaveResult(false, "The prompt cannot be empty.");
 
-        return await SaveOfAsync(token => api.InsertPromptVersionAsync(
-            token, entry.PromptId, entry.Catalog.Version, name, text, string.IsNullOrWhiteSpace(note) ? null : note.Trim(), cancellationToken),
+        return await SaveOfAsync(() => auth.CallAsync(token => api.InsertPromptVersionAsync(
+            token, entry.PromptId, entry.Catalog.Version, name, text, string.IsNullOrWhiteSpace(note) ? null : note.Trim(), shared: false, cancellationToken)),
             $"Saved as {name}. New reports (including the phone's) use it.");
     }
 
     /// <summary>Vuelta al original en mi capa (nunca choca en el servidor).</summary>
     public Task<PromptSaveResult> UseBuiltInAsync(PromptEntry entry, CancellationToken cancellationToken = default) =>
-        SaveOfAsync(token => api.InsertPromptVersionAsync(token, entry.PromptId, entry.Catalog.Version, null, null, null, cancellationToken),
+        SaveOfAsync(() => auth.CallAsync(token => api.InsertPromptVersionAsync(token, entry.PromptId, entry.Catalog.Version, null, null, null, shared: false, cancellationToken)),
             $"The original ({entry.Catalog.Version}) is in effect again. Your edits stay in the list.");
 
-    private async Task<PromptSaveResult> SaveOfAsync(Func<string, Task<ApiResult<long>>> call, string success)
+    internal static async Task<PromptSaveResult> SaveOfAsync(Func<Task<long>> call, string success)
     {
         try
         {
-            await auth.CallAsync(call);
+            await call();
             return new PromptSaveResult(true, success);
         }
         catch (ApiException exception) when (exception.Error is ApiError.Rejected { Code: 409 })
         {
-            return new PromptSaveResult(false, "You already have a version with that name. Choose another.");
+            return new PromptSaveResult(false, "There is already a version with that name. Choose another.");
+        }
+        catch (ApiException exception) when (exception.Error is ApiError.Forbidden)
+        {
+            return new PromptSaveResult(false, "Only an admin can change the shared text.");
         }
         catch (ApiException exception) when (exception.Error is ApiError.Rejected { Code: 400 } rejected)
         {
@@ -203,17 +230,18 @@ public sealed class PromptLibraryService(IDevLogApi api, DeviceAuthService auth)
 
     /// <summary>
     /// Lo que vale para un prompt: la más nueva de las filas que la opción 2 devolvió para él (las
-    /// mías si tengo, si no las de la base, como ya eligió el servidor). Una vuelta al original, o
-    /// ninguna fila, = el texto del catálogo. Los ids se comparan sin mayúsculas.
+    /// mías si tengo, si no las de la base, como ya eligió el servidor) <b>hechas sobre la versión del
+    /// original que el catálogo tiene hoy</b>: es la regla del worker (EditablePromptCatalog), que
+    /// ignora las de un original más viejo. Una vuelta al original, o ninguna fila, = el texto del
+    /// catálogo. Los ids se comparan sin mayúsculas, y el orden es el de la base (por id).
     /// </summary>
     public static PromptEntry EntryOf(CatalogPrompt prompt, IReadOnlyList<PromptVersionRow> effective, IReadOnlyList<PromptVersionRow> own)
     {
         IEnumerable<PromptVersionRow> Of(IEnumerable<PromptVersionRow> rows) => rows
             .Where(row => string.Equals(row.PromptId, prompt.PromptId, StringComparison.OrdinalIgnoreCase))
-            .OrderByDescending(row => row.CreatedAt)
-            .ThenByDescending(row => row.IdPromptVersion);
+            .OrderByDescending(row => row.IdPromptVersion);
 
-        PromptVersionRow? newest = Of(effective).FirstOrDefault();
+        PromptVersionRow? newest = Of(effective).FirstOrDefault(row => string.Equals(row.BaseVersion, prompt.Version, StringComparison.Ordinal));
         return newest switch
         {
             null => new PromptEntry(prompt, null, false, Of(own).ToList()),
@@ -320,7 +348,7 @@ public sealed class ConversationTypesService(IDevLogApi api, DeviceAuthService a
 
     public async Task<IReadOnlyList<ConversationTypeOption>> LoadAsync(CancellationToken cancellationToken = default)
     {
-        IReadOnlyList<CatalogPrompt> catalog = await auth.CallAsync(token => api.GetPromptCatalogAsync(token, cancellationToken));
+        IReadOnlyList<CatalogPrompt> catalog = await auth.CallAsync(token => api.GetPromptCatalogAsync(token, option: 0, cancellationToken));
         IReadOnlyList<ApiSetting> effective = await auth.CallAsync(token => api.GetSettingsAsync(token, EffectiveSettings, cancellationToken));
         string? defaultId = effective.FirstOrDefault(row => string.Equals(row.Key, DefaultSettingKey, StringComparison.OrdinalIgnoreCase))?.Value;
         return Build(catalog, defaultId);

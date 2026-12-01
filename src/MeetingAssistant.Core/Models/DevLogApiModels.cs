@@ -24,7 +24,8 @@ public sealed record DeviceSession(string Token, int IdDevice, int IdUser, strin
 /// <summary>Auth/Login: el token de 8 horas del usuario (se usa una vez, para crear el dispositivo).</summary>
 public sealed record LoginResult(
     [property: JsonPropertyName("token")] string Token,
-    [property: JsonPropertyName("user")] LoginUser User)
+    [property: JsonPropertyName("user")] LoginUser User,
+    [property: JsonPropertyName("expiresAt")] DateTimeOffset? ExpiresAt = null)
 {
     public override string ToString() => $"LoginResult(user={User}, token=[redacted])";
 }
@@ -141,15 +142,24 @@ public sealed record ApiCostRow(
     [property: JsonPropertyName("tokens_input")] long? TokensInput,
     [property: JsonPropertyName("tokens_output")] long? TokensOutput);
 
-/// <summary>Una fila de Meetings/Select_Prompt_Catalog: un prompt del código, como lo corre el worker.</summary>
+/// <summary>
+/// Una fila de Meetings/Select_Prompt_Catalog: un prompt del código, como lo corre el worker, o un tipo
+/// de conversación que creó un admin (<see cref="Origin"/> = custom, migración 019).
+/// </summary>
 public sealed record CatalogPrompt(
     [property: JsonPropertyName("prompt_id")] string PromptId,
     [property: JsonPropertyName("version")] string Version,
     [property: JsonPropertyName("name")] string Name,
     [property: JsonPropertyName("description")] string Description,
     [property: JsonPropertyName("output_kind")] string OutputKind,
-    [property: JsonPropertyName("system_prompt")] string SystemPrompt)
+    [property: JsonPropertyName("system_prompt")] string SystemPrompt,
+    [property: JsonPropertyName("origin")] string? Origin = null,
+    [property: JsonPropertyName("archived_at")] DateTimeOffset? ArchivedAt = null)
 {
+    public bool IsCustom => string.Equals(Origin, "custom", StringComparison.OrdinalIgnoreCase);
+
+    public bool IsArchived => ArchivedAt is not null;
+
     public override string ToString() => $"CatalogPrompt(promptId={PromptId}, version={Version}, {SystemPrompt.Length} chars)";
 }
 

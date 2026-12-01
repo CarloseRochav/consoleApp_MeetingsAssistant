@@ -86,6 +86,26 @@ internal static class ApiSelfTests
                 body.RootElement.GetProperty("base_version").GetString() == "v1");
         }
 
+        await api.InsertPromptVersionAsync("jwt", "assignment-meeting", "v1", "v1-shared-1", "texto", null, shared: true);
+        using (JsonDocument body = JsonDocument.Parse(handler.Requests[^1].Body))
+        {
+            checks.Check("una edición compartida lo dice (shared true) y va con el token que se le dio",
+                body.RootElement.GetProperty("shared").GetBoolean() && handler.Requests[^1].Headers.GetValueOrDefault("Authorization") == "Bearer jwt");
+        }
+
+        handler.Respond = (_, _) => FakeHttpHandler.Json(HttpStatusCode.OK,
+            """{"prompt_id":"custom-standup","version":"1","name":"Standup","description":"","output_kind":"Markdown","system_prompt":"x","updated_at":"2026-11-30T00:00:00Z","origin":"custom","archived_at":"2026-11-30T00:00:00Z"}""");
+        ApiResult<CatalogPrompt> typeWritten = await api.WritePromptTypeAsync("jwt", 2, "custom-standup", null, null, null);
+        using (JsonDocument body = JsonDocument.Parse(handler.Requests[^1].Body))
+        {
+            checks.Check("archivar un tipo: InsertUpdate_Prompt_Catalog option 2 con prompt_id",
+                handler.Requests[^1].Url.EndsWith("/Meetings/InsertUpdate_Prompt_Catalog") && body.RootElement.GetProperty("option").GetInt32() == 2 &&
+                body.RootElement.GetProperty("prompt_id").GetString() == "custom-standup");
+        }
+
+        checks.Check("el tipo se lee: propio y archivado", typeWritten is ApiResult<CatalogPrompt>.Success { Value: { IsCustom: true, IsArchived: true } });
+        handler.Respond = (_, _) => FakeHttpHandler.Json(HttpStatusCode.OK, """{"v_id":3}""");
+
         await api.ReextractAsync("dlg_token", 54, "functional-spec", "desktop");
         using (JsonDocument body = JsonDocument.Parse(handler.Requests[^1].Body))
         {
@@ -391,9 +411,79 @@ internal static class ApiSelfTests
             api.FailNext[nameof(IDevLogApi.MeAsync)] = new ApiError.Network("x");
             checks.Check("Select_Me sin red → Unknown, la sesión sigue", await restarted.VerifyAsync() == VerifyOutcome.Unknown && restarted.IsSignedIn);
 
+            // El login del usuario (para lo que un dispositivo no puede hacer): aparte y sólo en memoria.
+            var clock = new StepClock();
+            var login = new UserLoginService(api, auth, clock);
+            checks.Check("sin pedir la contraseña está cerrado", !login.IsUnlocked);
+            bool asked = false;
+            try
+            {
+                await login.CallAsync(token => api.MeAsync(token));
+            }
+            catch (LoginRequiredException)
+            {
+                asked = true;
+            }
+
+            checks.Check("llamar cerrado → LoginRequired, sin tocar la API", asked);
+            char[] wrongLogin = "nope".ToCharArray();
+            UnlockResult notOpened = await login.UnlockAsync(wrongLogin);
+            checks.Check("contraseña mal → cerrado, y el arreglo en ceros", !notOpened.Unlocked && !login.IsUnlocked && wrongLogin.All(c => c == '\0'));
+            checks.Check("una contraseña mal aquí NO cierra la sesión de la máquina", auth.IsSignedIn && signedOut.Count == 0);
+            api.FailNext[nameof(IDevLogApi.LoginAsync)] = new ApiError.RateLimited();
+            checks.Check("429 → lo dice", (await login.UnlockAsync("x".ToCharArray())).Message.Contains("Too many"));
+
+            char[] rightLogin = FakeDevLogApi.Password.ToCharArray();
+            UnlockResult opened = await login.UnlockAsync(rightLogin);
+            checks.Check("contraseña bien → abierto, admin, y el arreglo en ceros", opened is { Unlocked: true, IsAdmin: true } && login.IsAdmin && rightLogin.All(c => c == '\0'));
+            checks.Check("nada del login llega al archivo del dispositivo", !File.ReadAllText(file).Contains("jwt_user_token"));
+            api.PromptTypeAnswer = new ApiResult<CatalogPrompt>.Success(new CatalogPrompt("custom-x", "1", "X", "", "Markdown", "t", "custom"));
+            var admin = new PromptAdminService(api, login);
+            PromptTypeResult created = await admin.CreateAsync(" X ", "", "texto");
+            checks.Check("crear un tipo usa el token del login, no el del dispositivo", created.Saved && api.PromptTypeTokens.SequenceEqual(["jwt_user_token"]));
+            api.PromptTypeAnswer = new ApiError.Forbidden();
+            checks.Check("403 → sólo un admin", (await admin.ArchiveAsync("custom-x")).Message.Contains("Only an admin"));
+            api.PromptTypeAnswer = new ApiError.Rejected(409, "This type is already archived.");
+            checks.Check("409 → el motivo del servidor", (await admin.ArchiveAsync("custom-x")).Message == "This type is already archived.");
+            checks.Check("sin nombre, o con 101 letras, o sin texto: no se manda nada",
+                !(await admin.CreateAsync(" ", "", "t")).Saved && !(await admin.CreateAsync(new string('a', 101), "", "t")).Saved &&
+                !(await admin.CreateAsync("a", "", " ")).Saved && api.PromptTypeTokens.Count == 3);
+
+            clock.Now += TimeSpan.FromMinutes(14);
+            checks.Check("a los 14 minutos sigue abierto", login.IsUnlocked);
+            clock.Now += TimeSpan.FromMinutes(1);
+            checks.Check("a los 15 se cerró solo", !login.IsUnlocked);
+
+            api.LoginAnswer = api.LoginAnswer with { ExpiresAt = clock.Now + TimeSpan.FromMinutes(2) };
+            await login.UnlockAsync(FakeDevLogApi.Password.ToCharArray());
+            clock.Now += TimeSpan.FromMinutes(2);
+            checks.Check("si el servidor lo vence antes, vale lo del servidor", !login.IsUnlocked);
+
+            api.LoginAnswer = new LoginResult("jwt_user_token", new LoginUser(1, "carlos", "user"));
+            checks.Check("un usuario que no es admin: abierto, sin admin", await login.UnlockAsync(FakeDevLogApi.Password.ToCharArray()) is { Unlocked: true, IsAdmin: false });
+            api.PromptTypeAnswer = new ApiError.Unauthorized();
+            bool askedAgain = false;
+            try
+            {
+                await admin.ArchiveAsync("custom-x");
+            }
+            catch (LoginRequiredException)
+            {
+                askedAgain = true;
+            }
+
+            checks.Check("un 401 con el login lo cierra y vuelve a pedir la contraseña", askedAgain && !login.IsUnlocked);
+            checks.Check("...y la sesión de la máquina sigue", auth.IsSignedIn && signedOut.Count == 0 && File.Exists(file));
+            api.LoginAnswer = new LoginResult("jwt_other", new LoginUser(2, "otro", "admin"));
+            checks.Check("el login de otro usuario se rechaza", !(await login.UnlockAsync(FakeDevLogApi.Password.ToCharArray())).Unlocked && !login.IsUnlocked);
+            api.LoginAnswer = new LoginResult("jwt_user_token", new LoginUser(1, "carlos", "admin"));
+            await login.UnlockAsync(FakeDevLogApi.Password.ToCharArray());
+            checks.Check("abierto otra vez", login.IsUnlocked);
+
             // Revocado: el servidor deja de aceptar el token.
             api.ValidToken = "dlg_other";
             checks.Check("revocado → Revoked", await auth.VerifyAsync() == VerifyOutcome.Revoked);
+            checks.Check("cerrarse la sesión de la máquina cierra también el login", !login.IsUnlocked);
             checks.Check("se avisó Revoked y se borró el archivo", signedOut.SequenceEqual([SignedOutReason.Revoked]) && !File.Exists(file));
 
             bool threwSignedOut = false;
@@ -761,6 +851,15 @@ internal static class ApiSelfTests
         PromptEntry reverted = PromptLibraryService.EntryOf(catalog, [revert, mine], [revert, mine]);
         checks.Check("una vuelta al original más nueva → vale el catálogo", reverted is { Text: "TEXTO DEL CÓDIGO", BuiltInChosen: true, CanUseBuiltIn: false });
         checks.Check("la vuelta al original no cuenta para el nombre sugerido", reverted.SuggestedVersion() == "v1-mine-2");
+
+        // La regla del worker: una edición hecha sobre un original más viejo ya no vale.
+        CatalogPrompt newer = catalog with { Version = "v2", SystemPrompt = "TEXTO V2" };
+        PromptEntry stale = PromptLibraryService.EntryOf(newer, [mine], [mine]);
+        checks.Check("el original cambió de versión: mi edición vieja no está en efecto", stale is { Text: "TEXTO V2", InEffect: null, BuiltInChosen: false });
+        checks.Check("...pero sigue en la lista, marcada como vieja", stale.Own.Count == 1 && stale.IsOutdated(stale.Own[0]) && !withMine.IsOutdated(withMine.Own[0]));
+        var mineV2 = new PromptVersionRow(8, "assignment-meeting", "v2", "v2-mine-1", "MÍO V2", null, t0, 1);
+        checks.Check("con una vieja más nueva por fecha, vale la de la versión de hoy", PromptLibraryService.EntryOf(newer, [mine, mineV2], []).Text == "MÍO V2");
+        checks.Check("el nombre sugerido de la capa compartida la nombra", stale.SuggestedVersion(shared: true) == "v2-shared-2");
 
         checks.Check("nunca un precio en mi capa", !ServerSettingsService.IsAllowed("Pricing:Gemini:gemini-3.5-flash-lite:InputPerMillion"));
         checks.Check("nunca un secreto", !ServerSettingsService.IsAllowed("Deepgram:ApiKey") && !ServerSettingsService.IsAllowed("AzureFoundry:ApiKey"));
