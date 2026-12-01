@@ -2914,8 +2914,16 @@ La 1.0.5.0 quedó instalada en la PC del dueño el 2026-11-30 ("works well"). De
 - **Videos:** espacio usado, lista, reproductor (renueva el enlace de 15 min sin perder la posición),
   miniaturas al mover la línea de tiempo, borrar con confirmación.
 - **Comprobado sin red:** compila con warnings como errores; autotests de la CI, con el nuevo
-  `--verify-videos`. **Sin probar todavía:** la app real (páginas, diálogos, reproducción, miniaturas,
-  una re-extracción, escribir un tipo).
+  `--verify-videos` (246 comprobaciones, 0 fallas).
+- **En la app real (2026-11-30, paquete firmado de prueba 1.0.5.1 en la PC del dueño):** arranca, el
+  dispositivo sigue válido y el log queda sin errores. Tres re-extracciones de verdad, con su `.md` en el
+  vault (log): trabajo 58 (sesión 63, reporte 62), 59 y 60 (sesión 66, reportes 63 y 64). El dueño dio el
+  "go". **Sin dato de qué más revisó:** videos (reproducir, miniaturas, renovación del enlace pasados 15
+  min), borrar, la contraseña y escribir un tipo, tema claro y oscuro.
+- **Visual Studio:** la solución compilaba la app como x86 en `Release | Any CPU` y en x86, y fallaba con
+  `NETSDK1032` (era la configuración activa del dueño); ahora va a x64 y la app se despliega en todas. Las
+  cuatro que se probaron compilan por línea de comandos; F5 en Visual Studio sin probar.
+- **Falta:** publicar la 1.0.6.0 (aprobación aparte) e instalarla con su comando.
 
 ### Consecuencias de Container Apps para el paso A
 
