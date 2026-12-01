@@ -240,7 +240,7 @@ And the **names in the scripts** (tracked; commit these changes):
 | Client | Where the address lives | What to do | Users affected |
 | --- | --- | --- | --- |
 | **Android app** | `app/build.gradle.kts`, `API_BASE_URL` (built into the APK) | Change it, rebuild, `adb install -r`. **No new sign-in:** the device key lives in Neon and is still valid | Every phone needs the new build |
-| **Desktop app** | Settings → Server (API address), per machine | Type the new address on each machine. The device token stays valid (same DB) | Each machine, by hand |
+| **Desktop app** | `appsettings.defaults.json` → `DevLog:BaseUrl` (built into the package; Settings only displays it) | Change it, build a release and install it: done in 1.0.5.0, see `installer/INSTALL.md`. Escape hatch: the user variable `DevLog__BaseUrl`. The device token stays valid (same DB) | Each machine, once |
 | **Desktop installer and updates** | The `.appinstaller` URL (a SAS link to the `releases` container) is **built into the installed package** | Republish the release to the new `releases` container and make a new SAS link. **Machines already installed look for updates at the old URL**, so they need a one-time reinstall with the new command (`installer/INSTALL.md`). Note: no machine had 1.0.4.0 installed yet on 2026-11-12, so the impact may be small | Each installed machine, once |
 | **Frontend** | `BACKEND_URL` on the container | Set on create (step 5) | None |
 | **Password-reset emails** | `PasswordReset__ResetUrl` | Set by `-Step Api` from `$FrontendUrl` | Old reset emails stop working (they expire anyway) |

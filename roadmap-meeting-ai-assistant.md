@@ -1897,7 +1897,7 @@ mitad de archivo; recuperar una grabación si Android mata la app (hoy se corta 
 el WAV queda con el encabezado en cero); crear el trabajo sin duplicados si se
 pierde la respuesta; reintentar un trabajo fallido sin volver a pagar Deepgram.
 
-### Video en la app Android (decidido 2026-11-03, sin empezar)
+### Video en la app Android (decidido 2026-11-03; servidor en producción 2026-11-04, app y hoja de miniaturas hechas 2026-11-25)
 
 Decisión del dueño en `decision-log.md`: grabar video desde la app, una cámara a
 la vez con botón para cambiar entre frontal y trasera **aun grabando** (un solo
@@ -1974,7 +1974,7 @@ indicador en la vista de grabación). **Pendiente (para mucho después, decisió
 con el teléfono **desenchufado** (batería; necesita ≈1.8 GB libres); 1080p.
 
 **Servidor de video construido (2026-11-03, paso 2 del plan),** DevLog rama
-`videos`, PR #11 (`f3ebbc5`), **sin fusionar ni desplegar**: migración `015`
+`videos`, PR #11 (`f3ebbc5`), fusionado y desplegado el 2026-11-04 (abajo): migración `015`
 (esquema `vid`: `vid_videos`, `vid_quotas` y 4 funciones), `VideosController`
 (subir, confirmar, borrar, enlace nuevo para reanudar, listar, enlace de lectura
 de 15 min, uso, límites por admin), `Services/VideoStorage` aparte de
@@ -1991,9 +1991,16 @@ fusionado (`2d6999c`), API `devlog-api:2d6999c` revisión `ca-devlog-api--000000
 lista; `Videos__ConnectionString` desde el secreto `storage`; los 5 endpoints de
 video contestan 401 sin token y con un token de dispositivo inventado
 (comprobado). **Sin comprobar en producción:** una subida real con sesión (el
-contenedor `videos` se crea con la primera). **Falta:** el cliente Android (paso D).
+contenedor `videos` se crea con la primera). El cliente Android (paso D) ya
+está hecho, y una subida real con sesión quedó comprobada con él (`idVideo 16`, 2026-11-25).
 
-#### Reproductor: zoom y línea de tiempo (pedido por el dueño 2026-11-16, sin empezar)
+#### Reproductor: zoom y línea de tiempo (pedido por el dueño 2026-11-16; ✅ hecho)
+
+**Hecho:** zoom, línea de tiempo y botones de salto en `MeetingAssistant_App` `951117e`; hoja de
+miniaturas en la app (PR #3, `8910c85`) y en DevLog (migración 020, API `dc54199`, en producción
+2026-11-25). El dueño arrastró la línea de tiempo de un video real (`idVideo 16`) y las miniaturas
+salieron (2026-11-25). Lo que sigue es el pedido original. **No medido:** un video largo (cuánto
+tarda y pesa su hoja).
 
 **Zoom (pellizco):**
 - Pellizcar con dos dedos agranda el video que se está viendo, de 1× a 4×; con zoom,
@@ -2786,7 +2793,7 @@ sesión. Lo que no se pueda medir se reporta como no medido.
 
 **Corte — ✅ paso B cerrado por el dueño (2026-11-12, cuatro decisiones en `decision-log.md`):**
 1. **Importación final: no se hace.** La simulación del 2026-11-12 no encontró filas nuevas (arriba).
-2. **Instalar la 1.0.4.0 en cada máquina: lo hace el dueño, después**, con `installer/INSTALL.md`
+2. **Instalar la 1.0.4.0 en cada máquina: lo hace el dueño, después**, con `installer/INSTALL.md` (**reemplazada por la 1.0.5.0**, más abajo)
    (publicada el 2026-11-11; el comando con el enlace sigue sólo en
    `artifacts\release\1.0.4.0\install-command.txt`, ignorado). **Sin hacer al cerrar:** ninguna
    máquina instalada todavía con la versión firmada; esta PC corre la registración de desarrollo.
@@ -2867,6 +2874,23 @@ GitHub Actions; y **primero la página Devices** de la web.
 Con esto los pasos A-E de la Fase 8 están cerrados. Quedan al dueño, del paso B: instalar la
 1.0.4.0 firmada del escritorio en cada máquina (con una build nueva: la 1.0.4.0 trae la dirección
 vieja de la API, arreglada en el PR #8 del 2026-11-26) y borrar la base vieja `neondb`.
+
+### Escritorio 1.0.5.0 (armada y publicada 2026-11-30; falta instalarla)
+
+- **Por qué:** la 1.0.4.0 no sirve para instalar. Trae la dirección vieja de la API y, encontrado el
+  2026-11-30, **su enlace de instalación y de actualizaciones está muerto**: la cuenta de Storage
+  `stdevlogagent` (de la cuenta de Azure anterior; el dueño se pasó a otra, donde corren la API y el frontend) contesta 403 `AccountIsDisabled`. Una máquina con una
+  versión vieja tampoco puede actualizarse sola: necesita una vez el comando nuevo.
+- **Hecho:** `Build-Release.ps1` armó y firmó la 1.0.5.0 (117.8 MB, firma válida, sin `appsettings.json`
+  ni clientes de proveedor). La dirección dentro del paquete es la del stamp `owner`, que contesta.
+  Compilación con warnings como errores y los 9 autotests offline de la CI: 196 comprobaciones, 0 fallas.
+- **Publicada el 2026-11-30** (decisión del dueño, `decision-log.md`) en el contenedor privado `releases`
+  de `stdlufg4cy7mlatesowner`, la cuenta nueva. Comprobado con el enlace: los cuatro archivos contestan
+  200 y el `.msix` bajado es idéntico al armado (SHA-256); sin firma 409, listar y escribir 403. La
+  directiva vence el 2028-11-30.
+- **Falta, del dueño:** instalar en cada máquina (`installer/INSTALL.md`) y probar el selector de tipo de conversación en la app
+  real. **Sin probar:** la 1.0.5.0 instalada, y si algún ajuste guardado en una máquina tapa la dirección.
+- **Después de instalar en todas:** borrar `neondb`, y entonces quitar `--migrate-to-devlog` y Npgsql.
 
 ### Consecuencias de Container Apps para el paso A
 
