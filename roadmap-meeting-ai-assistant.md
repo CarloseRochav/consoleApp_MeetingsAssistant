@@ -2951,9 +2951,10 @@ La 1.0.5.0 quedó instalada en la PC del dueño el 2026-11-30 ("works well"). De
   `stdlufg4cy7mlatesowner`: los cuatro archivos contestan 200 y son idénticos a los armados (SHA-256, el
   `.appinstaller` también), el `.appinstaller` nombra la 1.0.7.0, sin firma 409, listar 403, y el comando de
   instalación es el mismo de la 1.0.6.0.
-- **Falta, del dueño:** ver si su PC (1.0.6.0) se actualiza sola, sería la primera vista por el enlace
-  nuevo; y correr el comando de `artifacts\release\1.0.7.0\install-command.txt` en las demás máquinas
-  (`installer/INSTALL.md`).
+- **Falta, del dueño (para después, decisión del 2026-12-01):** ver si su PC (1.0.6.0) se actualiza sola,
+  sería la primera vista por el enlace nuevo; y correr el comando de
+  `artifacts\release\1.0.7.0\install-command.txt` en las demás máquinas (`installer/INSTALL.md`). Hasta
+  entonces `neondb` no se borra.
 ### Consecuencias de Container Apps para el paso A
 
 - **Arranque en frío:** Container Apps puede escalar a cero sin uso, así que la
