@@ -2951,8 +2951,10 @@ La 1.0.5.0 quedó instalada en la PC del dueño el 2026-11-30 ("works well"). De
   `stdlufg4cy7mlatesowner`: los cuatro archivos contestan 200 y son idénticos a los armados (SHA-256, el
   `.appinstaller` también), el `.appinstaller` nombra la 1.0.7.0, sin firma 409, listar 403, y el comando de
   instalación es el mismo de la 1.0.6.0.
-- **Falta, del dueño (para después, decisión del 2026-12-01):** ver si su PC (1.0.6.0) se actualiza sola,
-  sería la primera vista por el enlace nuevo; y correr el comando de
+- **Instalada en la PC del dueño (CHARLIE) el 2026-12-01 a las 20:04** (el dueño: "installed the new
+  version"): Windows la da por sana (`Status Ok`, 1.0.7.0), bajada del `.msix` publicado. **Sin dato:** si
+  llegó sola o con el comando, y un arranque de la 1.0.7.0 (el log no tiene ninguno todavía).
+- **Falta, del dueño (para después, decisión del 2026-12-01):** correr el comando de
   `artifacts\release\1.0.7.0\install-command.txt` en las demás máquinas (`installer/INSTALL.md`). Hasta
   entonces `neondb` no se borra.
 ### Consecuencias de Container Apps para el paso A
