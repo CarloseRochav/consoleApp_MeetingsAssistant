@@ -2035,6 +2035,19 @@ tarda y pesa su hoja).
 **Medir en el teléfono:** cuánto tarda en armarse la hoja de un video largo, cuánto pesa, y la
 miniatura al arrastrar; lo que no se pueda medir se reporta como no medido.
 
+#### Reproductor: velocidad y silencio (pedido por el dueño 2026-12-28; ✅ hecho)
+
+En `MeetingAssistant_App`, rama `player-speed-and-mute`; sin cambios en DevLog ni en la API.
+
+- **Mantener presionado** el tercio derecho del video lo pone a 2×; el izquierdo, a 0.5×. Sin
+  soltar, deslizar a la derecha acelera y a la izquierda frena: 0.25, 0.5, 0.75, 1, 1.25, 1.5,
+  1.75, 2, 2.5 y 3×. Al soltar vuelve a la velocidad del botón. En pausa o en el centro no hace nada.
+- **Botón de velocidad** con la misma lista, para ver un video entero a otra velocidad.
+- **Botón de silencio:** calla el video, no el teléfono. Silencio y velocidad siguen al renovar el
+  enlace; cada video abre con sonido y a 1×.
+- **Probado por el dueño en su teléfono (SM-S931B, versión debug, 2026-12-28):** funciona bien.
+  **No medido** con números: la descarga a 3× (cuánto usa y si se detiene en una red lenta).
+
 ### Paso D — app Android (empezado 2026-11-04; ✅ cerrado 2026-11-12)
 
 Decisiones del dueño (2026-11-04, con razones y lo aceptado en `decision-log.md`):
