@@ -2037,7 +2037,7 @@ miniatura al arrastrar; lo que no se pueda medir se reporta como no medido.
 
 #### Reproductor: velocidad y silencio (pedido por el dueño 2026-12-28; ✅ hecho)
 
-En `MeetingAssistant_App`, rama `player-speed-and-mute`; sin cambios en DevLog ni en la API.
+En `MeetingAssistant_App` (PR #8); sin cambios en DevLog ni en la API.
 
 - **Mantener presionado** el tercio derecho del video lo pone a 2×; el izquierdo, a 0.5×. Sin
   soltar, deslizar a la derecha acelera y a la izquierda frena: 0.25, 0.5, 0.75, 1, 1.25, 1.5,
@@ -2047,6 +2047,10 @@ En `MeetingAssistant_App`, rama `player-speed-and-mute`; sin cambios en DevLog n
   enlace; cada video abre con sonido y a 1×.
 - **Probado por el dueño en su teléfono (SM-S931B, versión debug, 2026-12-28):** funciona bien.
   **No medido** con números: la descarga a 3× (cuánto usa y si se detiene en una red lenta).
+- **Publicado en la versión 0.2.0** (`versionCode` 2, PR #8 y #9): APK firmado por el workflow
+  `release` (run 52471494251), con la misma llave que la 0.1.0, instalado encima de ella en el
+  teléfono del dueño el 2026-12-28. **Sin comprobar:** abrir la versión release y usar ahí
+  velocidad y silencio (lo probado fue la versión debug).
 
 ### Paso D — app Android (empezado 2026-11-04; ✅ cerrado 2026-11-12)
 
