@@ -104,6 +104,19 @@ public sealed partial class HistoryPage : Page
         if (ViewModel.RegenerateReportCommand.CanExecute(null)) ViewModel.RegenerateReportCommand.Execute(null);
     }
 
+    private async void Delete_Click(object sender, RoutedEventArgs e)
+    {
+        if (ViewModel.SelectedSession is not { } session || !ViewModel.CanDelete) return;
+        bool confirmed = await ConfirmDialog.ShowAsync(XamlRoot, ActualTheme, "Delete this meeting?",
+            $"{session.Title}: its recording, transcript and reports are deleted from the cloud, for every device. This cannot be undone.\n\n" +
+            "Copies already saved on this computer (the vault's .md, the local recording) or on your phone stay there. What it cost still counts in your totals.",
+            "Delete");
+
+        // Se borra la que se confirmó, y sólo si sigue abierta y nada más empezó mientras tanto.
+        if (!confirmed || !ViewModel.CanDelete || ViewModel.SelectedSession?.SessionId != session.SessionId) return;
+        await ViewModel.DeleteAsync(session);
+    }
+
     /// <summary>
     /// La visibilidad se resuelve en code-behind, no con bindings a
     /// <c>bool</c>. WinUI no convierte <c>bool</c> a <c>Visibility</c> en un

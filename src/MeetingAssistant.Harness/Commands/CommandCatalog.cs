@@ -14,7 +14,7 @@ internal static class CommandCatalog
         HarnessCommand.Offline("--verify-wav-convert", "Offline. La conversión a 16 kHz 16 bits mono antes de subir.", ApiSelfTests.VerifyConversionAsync),
         HarnessCommand.Offline("--verify-device-auth", "Offline. Inicio de sesión del dispositivo, DPAPI, revocado.", ApiSelfTests.VerifyDeviceAuthAsync),
         HarnessCommand.Offline("--verify-upload-queue", "Offline. La cola: sin red, reinicio a mitad, 429, revocado, re-extracción.", ApiSelfTests.VerifyQueueAsync),
-        HarnessCommand.Offline("--verify-api-services", "Offline. Costos (nulo nunca es 0), prompts y ajustes permitidos.", ApiSelfTests.VerifyServices),
+        HarnessCommand.Offline("--verify-api-services", "Offline. Costos (nulo nunca es 0), prompts, ajustes permitidos y borrar una reunión.", ApiSelfTests.VerifyServicesAsync),
         HarnessCommand.Offline("--verify-videos", "Offline. Los videos: lista, enlaces, miniaturas, renovacion y borrado.", VideoSelfTest.RunAsync),
         HarnessCommand.Offline("--verify-local-retention", "Offline. El WAV original se borra N dias despues de su reporte, y nada mas.", LocalRetentionSelfTest.Run),
         HarnessCommand.Offline("--verify-settings-config", "Offline. Las capas de configuracion local.", SettingsConfigurationSelfTest.Run),

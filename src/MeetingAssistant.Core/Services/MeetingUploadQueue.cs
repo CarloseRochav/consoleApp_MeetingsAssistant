@@ -111,6 +111,12 @@ public sealed class MeetingUploadQueue : IDisposable
         }
     }
 
+    /// <summary>
+    /// Algo de esta reunión sigue en la cola de esta máquina (una re-extracción sin enviar, un .md sin
+    /// escribir): el servidor puede no saberlo, así que se mira acá antes de borrarla.
+    /// </summary>
+    public bool HasPendingFor(long idSession) => Items.Any(item => item.IdSession == idSession && !item.IsFinished);
+
     /// <param name="promptId">El tipo de conversación elegido; null = el de por defecto del usuario en el servidor.</param>
     public QueuedMeeting EnqueueAudio(string audioPath, string? originalAudioPath, double? durationSeconds, string trigger, string? promptId = null)
     {

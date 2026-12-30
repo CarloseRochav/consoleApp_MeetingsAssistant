@@ -82,6 +82,12 @@ public interface IDevLogApi
     /// <summary>Meetings/Select_Audio_Link: enlace de escucha de 15 minutos; 404 si no hay audio archivado.</summary>
     Task<ApiResult<AudioLink>> GetAudioLinkAsync(string deviceToken, long idSession, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Meetings/Delete_Sessions (DevLog 023): borra una reunión mía para siempre, con su audio, transcript y
+    /// reportes. 404 si no es mía o ya no está; 409 mientras el servidor la procesa.
+    /// </summary>
+    Task<ApiResult<long>> DeleteSessionAsync(string deviceToken, long idSession, CancellationToken cancellationToken = default);
+
     /// <summary>Videos/Select_Videos opción 0: mis videos, el más nuevo primero (límite 1-200).</summary>
     Task<ApiResult<IReadOnlyList<VideoRow>>> GetVideosAsync(string deviceToken, int limit, CancellationToken cancellationToken = default);
 

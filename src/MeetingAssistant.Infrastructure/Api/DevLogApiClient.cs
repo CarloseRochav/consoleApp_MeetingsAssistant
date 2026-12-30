@@ -137,6 +137,14 @@ public sealed class DevLogApiClient : IDevLogApi
     public Task<ApiResult<AudioLink>> GetAudioLinkAsync(string deviceToken, long idSession, CancellationToken cancellationToken = default) =>
         PostAsync<AudioLink>("Meetings/Select_Audio_Link", new { idSession }, deviceToken, cancellationToken);
 
+    public async Task<ApiResult<long>> DeleteSessionAsync(string deviceToken, long idSession, CancellationToken cancellationToken = default) =>
+        await PostAsync<IdResult>("Meetings/Delete_Sessions", new { idSession }, deviceToken, cancellationToken) switch
+        {
+            ApiResult<IdResult>.Success success => new ApiResult<long>.Success(success.Value.Id),
+            ApiResult<IdResult>.Failure failure => new ApiResult<long>.Failure(failure.Error),
+            _ => throw new InvalidOperationException()
+        };
+
     public async Task<ApiResult<IReadOnlyList<VideoRow>>> GetVideosAsync(string deviceToken, int limit, CancellationToken cancellationToken = default) =>
         AsReadOnly(await PostAsync<List<VideoRow>>("Videos/Select_Videos", new { option = 0, limit }, deviceToken, cancellationToken));
 

@@ -234,6 +234,10 @@ internal sealed class FakeDevLogApi : IDevLogApi
         return Task.FromResult(PromptTypeAnswer ?? throw new NotSupportedException());
     }
 
+    public ApiResult<long>? SessionDeleteAnswer { get; set; }
+
+    public Task<ApiResult<long>> DeleteSessionAsync(string deviceToken, long idSession, CancellationToken cancellationToken = default) => Task.FromResult(SessionDeleteAnswer ?? throw new NotSupportedException());
+
     public ApiResult<VideoLink>? VideoLinkAnswer { get; set; }
 
     public ApiResult<VideoThumbsLink>? VideoThumbsAnswer { get; set; }
