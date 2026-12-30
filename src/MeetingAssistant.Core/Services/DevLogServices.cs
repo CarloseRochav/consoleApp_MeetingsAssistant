@@ -8,7 +8,7 @@ namespace MeetingAssistant.Core.Services;
 // ajustes. Cada servicio compone IDevLogApi con la sesión del dispositivo (DeviceAuthService.CallAsync):
 // devuelve el valor o lanza ApiException, y un 401 cierra la sesión antes de lanzar.
 
-/// <summary>Historial, transcript, búsqueda y el enlace de escucha del audio archivado.</summary>
+/// <summary>Historial, transcript, búsqueda, el enlace de escucha del audio archivado y el borrado.</summary>
 public sealed class MeetingHistoryService(IDevLogApi api, DeviceAuthService auth)
 {
     public Task<IReadOnlyList<ApiSession>> ListSessionsAsync(int limit, int offset = 0, CancellationToken cancellationToken = default) =>
@@ -46,6 +46,25 @@ public sealed class MeetingHistoryService(IDevLogApi api, DeviceAuthService auth
             return null;
         }
     }
+
+    /// <summary>Borrada para siempre en el servidor. Que ya no esté cuenta como borrada.</summary>
+    public async Task DeleteAsync(long idSession, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            await auth.CallAsync(token => api.DeleteSessionAsync(token, idSession, cancellationToken));
+        }
+        catch (ApiException exception) when (exception.Error is ApiError.NotFound)
+        {
+            // La borró otro cliente.
+        }
+    }
+
+    public const string StillProcessing = "This meeting is still being processed. Try again when it finishes.";
+
+    /// <summary>Por qué no se borró, en palabras para el usuario: un 409 es un trabajo en curso.</summary>
+    public static string DescribeDeleteFailure(ApiError error) =>
+        error is ApiError.Rejected { Code: 409 } ? StillProcessing : error.Describe();
 }
 
 /// <summary>

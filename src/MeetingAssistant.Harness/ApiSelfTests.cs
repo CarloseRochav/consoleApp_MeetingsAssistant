@@ -824,9 +824,9 @@ internal static class ApiSelfTests
 
     // ------------------------------------------------------------------ servicios de la UI
 
-    public static int VerifyServices()
+    public static async Task<int> VerifyServicesAsync()
     {
-        Console.WriteLine("=== Costos, prompts y ajustes por la API (reglas de presentación) ===");
+        Console.WriteLine("=== Costos, prompts, ajustes y borrado por la API (reglas de presentación) ===");
         var checks = new Checks("--verify-api-services");
 
         checks.Check("costo desconocido nunca es 0: null con 2 sin precio → «unknown»", new CostAmount(null, 2).Text().StartsWith("unknown"));
@@ -867,7 +867,75 @@ internal static class ApiSelfTests
         checks.Check("los editables sí", ServerSettingsService.Editable.All(item => ServerSettingsService.IsAllowed(item.Key)));
         checks.Check("la retención del audio (018) es editable", ServerSettingsService.Editable.Any(item => item.Key == "Audio:RetentionDays"));
 
+        await CheckDeleteMeetingAsync(checks);
+
         return checks.Finish();
+    }
+
+    /// <summary>Borrar una reunión (DevLog 023): la petición, el 404, el 409 y lo que sigue en la cola local.</summary>
+    private static async Task CheckDeleteMeetingAsync(Checks checks)
+    {
+        var handler = new FakeHttpHandler { Respond = (_, _) => FakeHttpHandler.Json(HttpStatusCode.OK, """{"v_id":25}""") };
+        var client = new DevLogApiClient(new HttpClient(handler), BaseUrl);
+        ApiResult<long> deleted = await client.DeleteSessionAsync("dlg_token", 25);
+        using (JsonDocument body = JsonDocument.Parse(handler.Requests[^1].Body))
+        {
+            checks.Check("borrar: POST a Meetings/Delete_Sessions con ese idSession y el token del dispositivo",
+                handler.Requests[^1].Method == HttpMethod.Post && handler.Requests[^1].Url == $"{BaseUrl}/Meetings/Delete_Sessions" &&
+                body.RootElement.GetProperty("idSession").GetInt64() == 25 && handler.Requests[^1].Headers.GetValueOrDefault("Authorization") == "Bearer dlg_token");
+        }
+
+        checks.Check("borrar: se lee el id borrado", deleted is ApiResult<long>.Success { Value: 25 });
+        handler.Respond = (_, _) => FakeHttpHandler.Json(HttpStatusCode.Conflict, "\"busy\"");
+        checks.Check("borrar: un 409 del servidor llega como Rejected 409",
+            await client.DeleteSessionAsync("dlg_token", 25) is ApiResult<long>.Failure { Error: ApiError.Rejected { Code: 409 } });
+
+        var api = new FakeDevLogApi();
+        var store = new MemoryDeviceSessionStore { Stored = new DeviceSession(FakeDevLogApi.GoodToken, 7, 1, "carlos", "PC") };
+        var auth = new DeviceAuthService(api, store, "PC");
+        auth.Restore();
+        var history = new MeetingHistoryService(api, auth);
+
+        async Task<ApiError?> DeleteWith(ApiResult<long> answer)
+        {
+            api.SessionDeleteAnswer = answer;
+            try
+            {
+                await history.DeleteAsync(25);
+                return null;
+            }
+            catch (ApiException exception)
+            {
+                return exception.Error;
+            }
+        }
+
+        checks.Check("borrar una reunión sale bien", await DeleteWith(new ApiResult<long>.Success(25)) is null);
+        checks.Check("borrar una que ya no está no es un error", await DeleteWith(new ApiError.NotFound()) is null);
+        ApiError? busy = await DeleteWith(new ApiError.Rejected(409, "busy"));
+        checks.Check("borrar una en proceso falla y lo dice con palabras",
+            busy is not null && MeetingHistoryService.DescribeDeleteFailure(busy) == MeetingHistoryService.StillProcessing);
+        ApiError? offline = await DeleteWith(new ApiError.Network("x"));
+        checks.Check("borrar sin red falla, con el mensaje de la red",
+            offline is ApiError.Network && MeetingHistoryService.DescribeDeleteFailure(offline) == offline.Describe());
+        ApiError? revoked = await DeleteWith(new ApiError.Unauthorized());
+        checks.Check("borrar con el dispositivo revocado cierra la sesión", revoked is ApiError.Unauthorized && auth.Current is null);
+
+        string folder = Path.Combine(Path.GetTempPath(), $"delete-{Guid.NewGuid():N}");
+        try
+        {
+            var queued = new JsonQueuedMeetingStore(folder, new DpapiSecretProtector());
+            using var queue = new MeetingUploadQueue(api, auth, new FakeUploader(), queued, new MarkdownReportStorage(new ConfigurationBuilder()
+                .AddInMemoryCollection(new Dictionary<string, string?> { ["Storage:VaultPath"] = folder }).Build()));
+            QueuedMeeting waiting = queue.EnqueueReextract(25, "assignment-meeting", SessionSource.Window);
+            checks.Check("una re-extracción sin enviar cuenta como en proceso, y sólo para su reunión", queue.HasPendingFor(25) && !queue.HasPendingFor(26));
+            queued.Save(waiting with { Status = QueuedMeetingStatus.Failed });
+            checks.Check("una fallida ya no impide borrar", !queue.HasPendingFor(25));
+        }
+        finally
+        {
+            if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
+        }
     }
 }
 

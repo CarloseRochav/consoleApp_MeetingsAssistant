@@ -156,10 +156,12 @@ public partial class HistoryViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsEmpty))]
+    [NotifyPropertyChangedFor(nameof(CanDelete))]
     private bool isLoading;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanRegenerate))]
+    [NotifyPropertyChangedFor(nameof(CanDelete))]
     [NotifyCanExecuteChangedFor(nameof(RegenerateReportCommand))]
     [NotifyCanExecuteChangedFor(nameof(ListenCommand))]
     private bool isBusy;
@@ -179,6 +181,7 @@ public partial class HistoryViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasSelection))]
+    [NotifyPropertyChangedFor(nameof(CanDelete))]
     [NotifyPropertyChangedFor(nameof(CanRegenerate))]
     [NotifyPropertyChangedFor(nameof(RegenerateHint))]
     [NotifyPropertyChangedFor(nameof(AudioHint))]
@@ -240,6 +243,8 @@ public partial class HistoryViewModel : ObservableObject
     public string? SelectedReportMarkdown => SelectedReport?.Report.Markdown;
 
     public bool CanRegenerate => SelectedSession is not null && HasTranscript && SelectedPrompt is not null && !IsBusy && !IsSelectedPromptPending;
+
+    public bool CanDelete => SelectedSession is not null && !IsBusy && !IsLoading;
 
     public string SelectedPromptText => SelectedPrompt?.Entry.Text ?? string.Empty;
 
@@ -589,6 +594,46 @@ public partial class HistoryViewModel : ObservableObject
         {
             IsBusy = false;
         }
+    }
+
+    /// <summary>
+    /// Borra la reunión en el servidor, para siempre. Quien llama ya preguntó. El .md del vault y la
+    /// grabación de esta máquina no se tocan.
+    /// </summary>
+    public async Task DeleteAsync(SessionListItem session)
+    {
+        if (_queue.HasPendingFor(session.SessionId))
+        {
+            StatusMessage = MeetingHistoryService.StillProcessing;
+            return;
+        }
+
+        IsBusy = true;
+        ErrorDetails = null;
+        StatusMessage = "Deleting the meeting...";
+        try
+        {
+            await _history.DeleteAsync(session.SessionId);
+        }
+        catch (Exception exception)
+        {
+            AppLog.Failure("HistoryViewModel.Delete", exception);
+            StatusMessage = "Could not delete the meeting. " +
+                (exception is ApiException api ? MeetingHistoryService.DescribeDeleteFailure(api.Error) : exception.Message);
+            // Un 409 no es una falla que haya que diagnosticar: el mensaje alcanza.
+            if (exception is not ApiException { Error: ApiError.Rejected { Code: 409 } }) ErrorDetails = exception.ToString();
+            return;
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+
+        // Se saca de la lista ya cargada; si mientras tanto se abrió otra reunión, sigue abierta.
+        _allSessions.RemoveAll(item => item.SessionId == session.SessionId);
+        long? open = SelectedSession?.SessionId;
+        await ApplySearchAsync(++_searchVersion, open == session.SessionId ? null : open);
+        StatusMessage = $"The meeting of {session.Title} was deleted.";
     }
 
     private bool CanSaveToVault() => SelectedReport is not null;

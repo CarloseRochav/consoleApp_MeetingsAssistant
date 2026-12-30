@@ -2957,6 +2957,17 @@ La 1.0.5.0 quedó instalada en la PC del dueño el 2026-11-30 ("works well"). De
 - **Falta, del dueño (para después, decisión del 2026-12-01):** correr el comando de
   `artifacts\release\1.0.7.0\install-command.txt` en las demás máquinas (`installer/INSTALL.md`). Hasta
   entonces `neondb` no se borra.
+
+### Escritorio, próxima versión: borrar una reunión (2026-12-29; en código, sin publicar)
+
+- **Hecho:** botón **Delete** en el detalle del historial, con confirmación (`Meetings/Delete_Sessions`,
+  DevLog 023). Borra en el servidor el audio, el transcript y los reportes; el `.md` del vault y la
+  grabación local quedan. No se ofrece mientras algo de esa reunión siga en curso en el servidor (409) o
+  en la cola de esta máquina.
+- **Probado:** compilación con warnings como errores y los 10 autotests offline de la CI (10
+  comprobaciones nuevas en `--verify-api-services`).
+- **Sin probar:** el botón y el diálogo en la app real. **Falta:** esa prueba, subir la versión y publicarla.
+
 ### Consecuencias de Container Apps para el paso A
 
 - **Arranque en frío:** Container Apps puede escalar a cero sin uso, así que la

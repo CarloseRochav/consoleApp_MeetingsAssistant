@@ -114,6 +114,7 @@
                                 ToolTipService.ToolTip="Writes the .md into the vault (for example, one recorded on the phone)."
                                 MinWidth="220" />
                         <Button Content="Listen" Command="{Binding ListenCommand}" MinWidth="120" />
+                        <Button Content="Delete" Click="Delete_Click" IsEnabled="{Binding CanDelete}" MinWidth="120" />
                     </StackPanel>
                     <TextBlock Text="{Binding AudioHint}" Style="{StaticResource CaptionTextStyle}" />
                 </StackPanel>
