@@ -2954,11 +2954,11 @@ La 1.0.5.0 quedó instalada en la PC del dueño el 2026-11-30 ("works well"). De
 - **Instalada en la PC del dueño (CHARLIE) el 2026-12-01 a las 20:04** (el dueño: "installed the new
   version"): Windows la da por sana (`Status Ok`, 1.0.7.0), bajada del `.msix` publicado. **Sin dato:** si
   llegó sola o con el comando, y un arranque de la 1.0.7.0 (el log no tiene ninguno todavía).
-- **Falta, del dueño (para después, decisión del 2026-12-01):** correr el comando de
-  `artifacts\release\1.0.7.0\install-command.txt` en las demás máquinas (`installer/INSTALL.md`). Hasta
+- **Falta, del dueño (para después, decisión del 2026-12-01; ahora con la 1.0.8.0):** correr el comando de
+  `artifacts\release\1.0.8.0\install-command.txt` en las demás máquinas (`installer/INSTALL.md`). Hasta
   entonces `neondb` no se borra.
 
-### Escritorio, próxima versión: borrar una reunión (2026-12-29; en código, sin publicar)
+### Escritorio 1.0.8.0: borrar una reunión (armada y publicada 2026-12-30)
 
 - **Hecho:** botón **Delete** en el detalle del historial, con confirmación (`Meetings/Delete_Sessions`,
   DevLog 023). Borra en el servidor el audio, el transcript y los reportes; el `.md` del vault y la
@@ -2966,7 +2966,14 @@ La 1.0.5.0 quedó instalada en la PC del dueño el 2026-11-30 ("works well"). De
   en la cola de esta máquina.
 - **Probado:** compilación con warnings como errores y los 10 autotests offline de la CI (10
   comprobaciones nuevas en `--verify-api-services`).
-- **Sin probar:** el botón y el diálogo en la app real. **Falta:** esa prueba, subir la versión y publicarla.
+- **Armada (2026-12-30):** `Build-Release.ps1 -Version 1.0.8.0`: firma válida, sin `appsettings.json` ni
+  clientes de proveedor, 118.0 MB. Los 10 autotests offline de la CI: 256 comprobaciones, 0 fallas.
+- **Probada antes de publicar:** instalada desde el `.msix` armado en la PC del dueño (`Status Ok`, 1.0.8.0);
+  el dueño actualizó y probó la app: todo funciona.
+- **Publicada el 2026-12-30** (con el sí del dueño; PR #19, `9d74df7`), en `releases` de
+  `stdlufg4cy7mlatesowner`: los cuatro archivos contestan 200 y son idénticos a los armados (SHA-256), el
+  `.appinstaller` nombra la 1.0.8.0, sin firma 409, y el comando de instalación es el mismo de la 1.0.7.0.
+- **Falta, del dueño:** las demás máquinas (`installer/INSTALL.md`). Que una se actualice sola sigue sin verse.
 
 ### Consecuencias de Container Apps para el paso A
 
